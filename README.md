@@ -28,6 +28,8 @@ hist->Draw();
 PhotoPeakFit::Start(hist, gPad);
 ```
 
+Click the spectrum and press `F9` to show ROOT’s crosshair across the entire canvas, including all pads on a divided canvas. Press `F9` again to hide it. This works in both **Browse** and **Pick peaks** modes.
+
 The fit report opens with **PhotoPeakFit result for "histogram title" (histogram name)**. The heading appears in bold green in **Results** and in the terminal.
 
 ## Start MatrixGate in ROOT
@@ -46,11 +48,13 @@ MatrixGate::Start(matrix);
 
 The right-hand **Gated result** plot shows the scaled background as a red dashed curve labeled **Subtracted background**. The dashed signal and background gate boundaries span the total projection on both linear and logarithmic Y scales.
 
+Click the total projection or **Gated result** plot and press `F9` to show or hide its crosshair. Each plot has its own setting in both **Browse** and **Pick range** modes.
+
 MatrixGate opens PhotoPeakFit on a separate spectrum snapshot. The snapshot uses the same shortcuts and fit report as a standalone PhotoPeakFit session.
 
 ## Shortcuts
 
-Click the target plot to give it keyboard focus. PhotoPeakFit canvas shortcuts act on the active pad. MatrixGate view shortcuts work on both the total projection and the result plot.
+Click the target plot to give it keyboard focus. In PhotoPeakFit, select the pad containing the spectrum you want to work with. MatrixGate view shortcuts work on both the total projection and the result plot.
 
 | Input | PhotoPeakFit | MatrixGate |
 | --- | --- | --- |
