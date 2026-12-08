@@ -1,6 +1,7 @@
 #include <PhotoPeakFit/PhotoPeakFitConfig.h>
 
 #include <algorithm>
+#include <cmath>
 
 // ============== PhotoPeakFitConfig::Defaults ==============
 // Purpose: Build defaults matching the PhotoPeak macro configuration.
@@ -9,6 +10,18 @@
 PhotoPeakFitConfig PhotoPeakFitConfig::Defaults() {
   PhotoPeakFitConfig config;
   return config;
+}
+
+// ============== PhotoPeakFitConfig::StartingFwhm ==============
+// Purpose: Evaluate the GF3 starting-width curve in histogram axis units.
+// Inputs: Centroid and peak count. Outputs: Independent or relative reference FWHM.
+double PhotoPeakFitConfig::StartingFwhm(double centroid, std::size_t peakCount) const {
+  if(peakCount < 2 || !relativeFwhm)
+    return std::sqrt(std::max(9.0 + 0.004 * centroid, 1.0e-12));
+  const auto [f, g, h] = relativeWidth;
+  const double x = centroid / 1000.0;
+  const double hx = h * x;
+  return std::sqrt(std::max(f * f + g * g * x + hx * hx, 1.0e-12));
 }
 
 // ============== PhotoPeakFitConfig::Normalize ==============

@@ -435,7 +435,11 @@ PhotoPeakFitResult PhotoPeakFitter::FitSingle(TH1* hist, double fitLow, double f
   const double b0 = (highContent - lowContent) / range;
   const double c0 = 0.0;
   const double r0 = 10.0;
-  const double fwhm0 = std::sqrt(std::max(9.0 + 0.004 * peak0, 1.0e-12));
+  const double fwhm0 = config.StartingFwhm(peak0, 1);
+  if(!std::isfinite(fwhm0)) {
+    output.message = "Starting FWHM is not finite at the peak centroid.";
+    return output;
+  }
   const double beta0 = 0.5 * fwhm0;
   const double step0 = 0.25;
   const double linearBackground = a0 + b0 * (peak0 - midpoint);
@@ -660,8 +664,13 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
   std::vector<double> referenceWidths;
   for(const auto& seed : request.peaks) {
     positionOffsets.push_back(seed.centroid.value - referencePosition);
-    referenceWidths.push_back(seed.fwhm.value > 0.0 ? seed.fwhm.value :
-      std::sqrt(std::max(9.0 + 0.004 * seed.centroid.value, 1.0e-12)));
+    const double width = seed.fwhm.value > 0.0 ? seed.fwhm.value :
+      config.StartingFwhm(seed.centroid.value, peakCount);
+    if(!std::isfinite(width)) {
+      output.message = "Starting FWHM is not finite at the peak centroid.";
+      return output;
+    }
+    referenceWidths.push_back(width);
   }
   struct MultiCandidate {
     const char* name;

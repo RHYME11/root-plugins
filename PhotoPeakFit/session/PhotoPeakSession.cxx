@@ -51,9 +51,9 @@ bool MakeRefitRequest(const PhotoPeakFitRequest& input, const PhotoPeakFitResult
   const double scale = result.relativeFwhm ? result.widthScale : 1.0;
   if(!std::isfinite(scale) || scale <= 0.0)
     return false;
-  auto validControl = [](const PhotoPeakParameterControl& control) {
+  auto validControl = [](const PhotoPeakParameterControl& control, bool useLimits = true) {
     return std::isfinite(control.value) && std::isfinite(control.lower) && std::isfinite(control.upper) &&
-      (control.mode != PhotoPeakParameterMode::Limited ||
+      (!useLimits || control.mode != PhotoPeakParameterMode::Limited ||
        (control.lower < control.upper && control.value >= control.lower && control.value <= control.upper));
   };
   next = input;
@@ -73,7 +73,7 @@ bool MakeRefitRequest(const PhotoPeakFitRequest& input, const PhotoPeakFitResult
     seed.centroid.value = peak.centroid;
     seed.height.value = peak.height;
     seed.fwhm.value = peak.fwhm;
-    if(!validControl(seed.centroid) || !validControl(seed.height) || !validControl(seed.fwhm) ||
+    if(!validControl(seed.centroid) || !validControl(seed.height) || !validControl(seed.fwhm, !result.relativeFwhm) ||
        peak.height < 0.0 || peak.fwhm <= 0.0)
       return false;
   }
@@ -338,14 +338,18 @@ bool PhotoPeakSession::ValidateRequest(const PhotoPeakFitRequest& request) {
   };
   const double minimum = fHistogram->GetXaxis()->GetXmin();
   const double maximum = fHistogram->GetXaxis()->GetXmax();
+  const bool relative = request.config.relativeFwhm && request.peaks.size() > 1;
+  const auto [f, g, h] = request.config.relativeWidth;
+  if(relative && (!std::isfinite(f) || !std::isfinite(g) || !std::isfinite(h) || f <= 0 || g < 0 || h < 0))
+    return fail("Starting FWHM: enter finite F > 0, G >= 0 and H >= 0.");
   if(!std::isfinite(request.fitLow) || !std::isfinite(request.fitHigh) ||
      request.fitLow >= request.fitHigh || request.fitLow < minimum || request.fitHigh > maximum)
     return fail("Fit range: require histogram minimum <= Low < High <= maximum.");
-  auto validControl = [&](const PhotoPeakParameterControl& control, const std::string& label) {
+  auto validControl = [&](const PhotoPeakParameterControl& control, const std::string& label, bool useLimits = true) {
     if(!std::isfinite(control.value) || !std::isfinite(control.lower) || !std::isfinite(control.upper))
       return fail(label + ": enter finite values.");
     if(control.mode == PhotoPeakParameterMode::Limited &&
-       (control.lower >= control.upper || control.value < control.lower || control.value > control.upper))
+       (control.lower >= control.upper || (useLimits && (control.value < control.lower || control.value > control.upper))))
       return fail(label + ": require Lower < Upper and a value within the limits.");
     return true;
   };
@@ -353,7 +357,7 @@ bool PhotoPeakSession::ValidateRequest(const PhotoPeakFitRequest& request) {
     const std::string label = "Peak " + std::to_string(peak.id);
     if(!validControl(peak.centroid, label + " centroid") ||
        !validControl(peak.height, label + " height") ||
-       !validControl(peak.fwhm, label + " FWHM"))
+       !validControl(peak.fwhm, label + " FWHM", !relative))
       return false;
     if(peak.centroid.value < request.fitLow || peak.centroid.value > request.fitHigh)
       return fail(label + ": centroid must be inside the fit range.");
@@ -520,25 +524,32 @@ void PhotoPeakSession::AddPeak(double centroid) {
     SetStatus("New peak: choose a centroid inside the fit range.");
     return;
   }
+  auto next = fState.request;
+  const auto peakCount = next.peaks.size() + 1;
+  if(peakCount == 2 && next.config.relativeFwhm)
+    next.config.relativeWidth = PhotoPeakFitConfig::defaultRelativeWidth;
+  const double width = next.config.StartingFwhm(centroid, peakCount);
+  if(!std::isfinite(width)) {
+    SetStatus("New peak: starting FWHM is not finite at this centroid.");
+    return;
+  }
   PhotoPeakSeed seed;
   seed.id = fNextPeakId++;
   seed.centroid = {centroid, PhotoPeakParameterMode::Free, fState.request.fitLow, fState.request.fitHigh};
-  seed.fwhm = {std::sqrt(std::max(9.0 + 0.004 * centroid, 1.0e-12)),
+  seed.fwhm = {width,
     PhotoPeakParameterMode::Free, 1.0e-6, fState.request.fitHigh - fState.request.fitLow};
   const double background = 0.5 *
     (fHistogram->GetBinContent(fHistogram->FindBin(fState.request.fitLow)) +
      fHistogram->GetBinContent(fHistogram->FindBin(fState.request.fitHigh)));
   seed.height = {std::max(fHistogram->GetBinContent(fHistogram->FindBin(centroid)) - background, 1.0),
     PhotoPeakParameterMode::Free, 0.0, std::max(10.0 * fHistogram->GetMaximum(), 10.0)};
-  if(fState.request.peaks.empty() && fState.request.config.global[kPhotoPeakBeta].value == 0.0)
-    fState.request.config.global[kPhotoPeakBeta].value = 0.5 * seed.fwhm.value;
-  Changed();
-  fState.request.peaks.push_back(seed);
-  fState.selectedPeak = seed.id;
-  fState.rangeVisible = true;
-  SortPeaks();
-  RefreshMarkers();
-  RefreshGui();
+  if(next.peaks.empty() && next.config.global[kPhotoPeakBeta].value == 0.0)
+    next.config.global[kPhotoPeakBeta].value = 0.5 * seed.fwhm.value;
+  next.peaks.push_back(seed);
+  if(peakCount == 2)
+    next.RecalculateRelativeWidths();
+  if(ReplaceRequest(next))
+    SelectPeak(seed.id);
 }
 
 // ============== PhotoPeakSession::ReplaceRequest ==============
@@ -548,6 +559,15 @@ bool PhotoPeakSession::ReplaceRequest(const PhotoPeakFitRequest& request) {
   if(!ValidateTarget() || fState.fitting)
     return false;
   auto next = request;
+  // When individual bounds become active again, restart inside those bounds.
+  if(fState.request.config.relativeFwhm && fState.request.peaks.size() > 1 &&
+     (!next.config.relativeFwhm || next.peaks.size() < 2)) {
+    for(auto& peak : next.peaks) {
+      auto& width = peak.fwhm;
+      if(width.mode == PhotoPeakParameterMode::Limited && width.lower < width.upper)
+        width.value = std::clamp(width.value, width.lower, width.upper);
+    }
+  }
   std::set<std::uint64_t> used;
   for(auto& peak : next.peaks) {
     if(!peak.id || used.count(peak.id))
@@ -578,7 +598,8 @@ bool PhotoPeakSession::ReplaceRequest(const PhotoPeakFitRequest& request) {
   same = same && a.mode == b.mode && a.background == b.background && a.rootOptions == b.rootOptions &&
     a.backgroundIterations == b.backgroundIterations && a.backgroundOptions == b.backgroundOptions &&
     a.backgroundLow == b.backgroundLow && a.backgroundHigh == b.backgroundHigh &&
-    a.relativePosition == b.relativePosition && a.relativeFwhm == b.relativeFwhm && sameControl(a.widthScale, b.widthScale);
+    a.relativePosition == b.relativePosition && a.relativeFwhm == b.relativeFwhm &&
+    a.relativeWidth == b.relativeWidth && sameControl(a.widthScale, b.widthScale);
   for(int index = 0; same && index < kPhotoPeakNPars; ++index)
     same = sameControl(a.global[index], b.global[index]);
   if(!same) {

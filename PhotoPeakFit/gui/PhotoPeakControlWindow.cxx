@@ -51,6 +51,7 @@ enum ControlId {
   kPickPeaks,
   kBrowse = 113,
   kDeletePeak,
+  kRecalculateWidths,
   kRebin = 120,
   kUndoRebin,
   kPanLeft,
@@ -197,6 +198,8 @@ public:
   TGComboBox* background = nullptr;
   TGCheckButton* relativePosition = nullptr;
   TGCheckButton* relativeFwhm = nullptr;
+  TGGroupFrame* widthCurve = nullptr;
+  std::array<PhotoPeakEntry*, 3> widthEntries{};
   TGTextButton* backgroundOptions = nullptr;
   TGTextButton* updateBackground = nullptr;
   TGTextButton* disableBackground = nullptr;
@@ -298,6 +301,17 @@ PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
     button->Associate(this);
     peaks->AddFrame(button, new TGLayoutHints(kLHintsLeft, 6, 4, 3, 3));
   }
+  fImpl->widthCurve = new TGGroupFrame(peaks, "Starting FWHM   (x = centroid / 1000)");
+  auto* coefficients = new TGHorizontalFrame(fImpl->widthCurve);
+  const char* widthLabels[] = {"F", "G", "H"};
+  for(int index = 0; index < 3; ++index) {
+    fImpl->widthEntries[index] = addEntry(coefficients, widthLabels[index], 20 + index);
+    fImpl->widthEntries[index]->SetDefaultSize(55, 24);
+  }
+  fImpl->widthCurve->AddFrame(coefficients, new TGLayoutHints(kLHintsExpandX));
+  addButton(fImpl->widthCurve, "Recalculate peak widths", kRecalculateWidths)->SetToolTipText(
+    "Set all reference widths to sqrt(F^2 + G^2*x + H^2*x^2) using the current centroids.");
+  peaks->AddFrame(fImpl->widthCurve, new TGLayoutHints(kLHintsExpandX, 6, 6, 2, 2));
 
   auto* shape = fImpl->tabs->AddTab("Shape");
   auto* shapeLabel = new TGLabel(shape, "Global parameters: Value / Mode");
@@ -405,6 +419,15 @@ bool PhotoPeakControlWindow::CommitEdits() {
     valid = fImpl->globals[index]->Get(request.config.global[parameterMap[index]], error);
   if(valid)
     valid = fImpl->globals[6]->Get(request.config.widthScale, error);
+  const bool relativeFwhm = fImpl->relativeFwhm->IsOn() || fImpl->relativeFwhm->IsDisabledAndSelected();
+  const bool enablingWidths = relativeFwhm && !request.config.relativeFwhm;
+  if(enablingWidths)
+    request.config.relativeWidth = PhotoPeakFitConfig::defaultRelativeWidth;
+  else if(relativeFwhm && request.peaks.size() > 1) {
+    const char* names[] = {"F", "G", "H"};
+    for(int index = 0; index < 3 && valid; ++index)
+      valid = fImpl->widthEntries[index]->Read(request.config.relativeWidth[index], names[index], error);
+  }
   double iterations = 0;
   if(valid)
     valid = fImpl->backgroundIterations->Read(iterations, "Background iterations", error) &&
@@ -422,8 +445,9 @@ bool PhotoPeakControlWindow::CommitEdits() {
     request.config.rootOptions = fImpl->rootOptions->GetText();
     request.config.relativePosition = fImpl->relativePosition->IsOn() ||
       fImpl->relativePosition->IsDisabledAndSelected();
-    request.config.relativeFwhm = fImpl->relativeFwhm->IsOn() ||
-      fImpl->relativeFwhm->IsDisabledAndSelected();
+    request.config.relativeFwhm = relativeFwhm;
+    if(enablingWidths)
+      request.RecalculateRelativeWidths();
     valid = fImpl->session->ReplaceRequest(request);
   } else {
     fImpl->session->SetStatus(error);
@@ -516,6 +540,12 @@ Bool_t PhotoPeakControlWindow::ProcessMessage(Long_t message, Long_t parameter1,
   switch(parameter1) {
     case kFit: fImpl->session->Fit(); break;
     case kApply: break;
+    case kRecalculateWidths: {
+      auto request = fImpl->session->State().request;
+      request.RecalculateRelativeWidths();
+      fImpl->session->ReplaceRequest(request);
+      break;
+    }
     case kAddPeak: {
       const auto& request = fImpl->session->State().request;
       fImpl->session->AddPeak(0.5 * (request.fitLow + request.fitHigh));
@@ -596,7 +626,14 @@ void PhotoPeakControlWindow::Refresh(bool discardEdits) {
     output << "No fit result. Select peaks and choose Fit.\n";
   }
   fImpl->results->LoadBuffer(output.str().c_str(), state.hasResult);
+  auto* peaksTab = fImpl->tabs->GetTabContainer(0);
+  if(request.config.relativeFwhm && request.peaks.size() > 1)
+    peaksTab->ShowFrame(fImpl->widthCurve);
+  else
+    peaksTab->HideFrame(fImpl->widthCurve);
   if(!fImpl->dirty) {
+    for(std::size_t index = 0; index < fImpl->widthEntries.size(); ++index)
+      fImpl->widthEntries[index]->SetNumber(request.config.relativeWidth[index]);
     fImpl->rangeLow->SetNumber(request.fitLow);
     fImpl->rangeHigh->SetNumber(request.fitHigh);
     fImpl->peakList->RemoveAll();
@@ -680,8 +717,8 @@ void PhotoPeakControlWindow::Refresh(bool discardEdits) {
 // ============== PhotoPeakControlWindow::Show ==============
 // Purpose: Open or raise the existing non-modal panel. Inputs: None. Outputs: Visible window.
 void PhotoPeakControlWindow::Show() {
-  Refresh();
   MapSubwindows();
+  Refresh();
   for(auto& row : fImpl->peakRows)
     row->Update();
   for(auto& row : fImpl->globals)

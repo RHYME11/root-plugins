@@ -30,6 +30,8 @@ PhotoPeakFit::Start(hist, gPad);
 
 In **Pick peaks** mode, click an existing peak marker on the spectrum to select it, then press lowercase `d` to delete only that peak. The `Delete` key does the same thing.
 
+For a multi-peak fit, enabling **Relative FWHM** initializes the reference width of each peak using `sqrt(F² + G² x + H² x²)`, with `x = centroid / 1000` in histogram-axis coordinates. The **Peaks** tab starts with `F = 9`, `G = 0.2`, and `H = 0` each time the mode becomes active. Edit these values for new peaks, or click **Recalculate peak widths** to apply them to all existing peaks at their current centroids. During fitting, **WSCALE** multiplies all reference widths by the same factor.
+
 Click the spectrum and press `F9` to show ROOT’s crosshair across the entire canvas, including all pads on a divided canvas. Press `F9` again to hide it. This works in both **Browse** and **Pick peaks** modes.
 
 The fit report opens with **PhotoPeakFit result for "histogram title" (histogram name)**. The heading appears in bold green in **Results** and in the terminal.
