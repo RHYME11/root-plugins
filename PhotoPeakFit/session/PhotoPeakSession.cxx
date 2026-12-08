@@ -154,6 +154,7 @@ bool PhotoPeakSession::HandleEvent(const PhotoPeakInputEvent& event) {
         fPad->SetLogy(!fPad->GetLogy());
         fPad->Update();
         break;
+      case kKey_d:
       case kKey_Delete: RemoveSelectedPeak(); break;
       case kKey_Escape: SetInteraction(PhotoPeakInteraction::Browse); break;
       default: break;

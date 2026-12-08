@@ -62,6 +62,7 @@ Click the target plot to give it keyboard focus. In PhotoPeakFit, select the pad
 | Shift + left click | Click twice to set the fit-range bounds in **Pick peaks** mode | |
 | `f` | Run the fit | Open PhotoPeakFit for the focused plot |
 | `Enter` | Run the fit | Apply gate edits on the total projection in **Pick range** mode |
+| `d` | Delete the selected peak | |
 | `Delete` | Delete the selected peak | Delete the selected gate on the total projection in **Pick range** mode |
 | `Esc` | Switch to **Browse** mode | Switch to **Browse** mode from the total projection |
 | `n` | Clear the fit, peak selections, and fit range | |
