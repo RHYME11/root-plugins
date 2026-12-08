@@ -44,7 +44,7 @@ auto* matrix = file->Get<TH2>("matrix");
 MatrixGate::Start(matrix);
 ```
 
-The dashed signal and background gate boundaries span the total projection on both linear and logarithmic Y scales.
+The total projection shows the estimated background as a red dashed curve. The dashed signal and background gate boundaries span the total projection on both linear and logarithmic Y scales.
 
 MatrixGate opens PhotoPeakFit on a separate spectrum snapshot. The snapshot uses the same shortcuts and fit report as a standalone PhotoPeakFit session.
 

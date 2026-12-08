@@ -759,7 +759,7 @@ void Session::Render(bool resetView) {
   fTotalDisplay->Draw("hist");
   if(fResult.estimatedBackground) {
     fEstimateDisplay = Copy(*fResult.estimatedBackground, RebinFactor(true));
-    fEstimateDisplay->SetLineColor(kGreen + 2); fEstimateDisplay->SetLineStyle(7); fEstimateDisplay->SetLineWidth(2);
+    fEstimateDisplay->SetLineColor(kRed); fEstimateDisplay->SetLineStyle(7); fEstimateDisplay->SetLineWidth(2);
     fEstimateDisplay->Draw("hist same");
   }
   DrawMarkers();
