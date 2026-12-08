@@ -759,7 +759,7 @@ void Session::Render(bool resetView) {
   fTotalDisplay->Draw("hist");
   if(fResult.estimatedBackground) {
     fEstimateDisplay = Copy(*fResult.estimatedBackground, RebinFactor(true));
-    fEstimateDisplay->SetLineColor(kRed); fEstimateDisplay->SetLineStyle(7); fEstimateDisplay->SetLineWidth(2);
+    fEstimateDisplay->SetLineColor(kGreen + 2); fEstimateDisplay->SetLineStyle(7); fEstimateDisplay->SetLineWidth(2);
     fEstimateDisplay->Draw("hist same");
   }
   DrawMarkers();
@@ -771,7 +771,7 @@ void Session::Render(bool resetView) {
     const TH1D* sources[] = {result.raw.get(), result.subtracted.get(), result.net.get()};
     const bool shown[] = {fShowRaw, fShowBackground, fShowNet};
     const char* names[] = {"Raw gated", "Subtracted background", "Net gated"};
-    const int colors[] = {kBlack, kGreen + 2, kBlue + 1};
+    const int colors[] = {kBlack, kRed, kBlue + 1};
     for(int layer = 0; layer < 3; ++layer) if(shown[layer] && sources[layer]) {
       fDisplays[layer] = Copy(*sources[layer], RebinFactor(false), layer ? &result.systematicShift : nullptr);
       RestoreView(*fDisplays[layer], resultView);
