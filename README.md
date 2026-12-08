@@ -64,6 +64,7 @@ Click the target plot to give it keyboard focus. PhotoPeakFit canvas shortcuts a
 | `b` | Recalculate the TSpectrum background | |
 | `w` / `q` | Rebin / undo rebinning | Rebin / undo rebinning |
 | `l` | Toggle linear/logarithmic Y on the active pad in either interaction mode | Toggle linear/logarithmic Y on the focused projection or result plot in either interaction mode |
+| `F9` | Toggle the crosshair across the active canvas | Toggle the crosshair on the focused projection or result canvas |
 | `←` / `→` | Pan the view | Pan the focused plot |
 | `o` | Unzoom the axes | Unzoom the focused plot |
 | `Shift+E` | Open ROOT’s X-axis range dialog and apply the range across the canvas | Open ROOT’s X-axis range dialog for the focused plot |

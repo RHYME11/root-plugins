@@ -888,6 +888,12 @@ void Session::CanvasEvent(TCanvas* canvas, int event, int px, int py, TObject* s
     if(key == kKey_o) { Unzoom(canvas); return; }
     if(key == kKey_w) { Rebin(canvas, false); return; }
     if(key == kKey_q) { Rebin(canvas, true); return; }
+    if(key == kKey_F9) {
+      canvas->SetCrosshair(!canvas->HasCrosshair());
+      canvas->Modified();
+      canvas->Update();
+      return;
+    }
     if(key == kKey_l) {
       if(!Display(canvas)) return;
       TVirtualPad::TContext context(canvas);

@@ -136,7 +136,8 @@ public:
   UInt_t arrowKey = 0;
   TCanvas* escapeCanvas = nullptr;
   TCanvas* rangeCanvas = nullptr;
-  TCanvas* logYFallbackCanvas = nullptr;
+  TCanvas* fallbackCanvas = nullptr;
+  int fallbackKey = 0;
 };
 
 // ============== PhotoPeakRootController::Instance ==============
@@ -371,8 +372,8 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
   PhotoPeakInputEvent input;
   input.type = event;
   input.code = event == kKeyPress ? (py ? py : px) : static_cast<int>(fImpl->arrowKey);
-  if(event == kKeyPress && input.code == kKey_l && fImpl->logYFallbackCanvas == canvas) {
-    fImpl->logYFallbackCanvas = nullptr;
+  if(event == kKeyPress && input.code == fImpl->fallbackKey && fImpl->fallbackCanvas == canvas) {
+    fImpl->fallbackCanvas = nullptr;
     return;
   }
   if(event == kKeyPress && fImpl->rangeCanvas == canvas &&
@@ -417,7 +418,7 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
 }
 
 // ============== PhotoPeakRootController::OnGuiEvent ==============
-// Purpose: Normalize native keys and handle Log Y when ROOT has no selected drawing.
+// Purpose: Normalize native keys and handle view shortcuts that ROOT may omit.
 // Inputs: Native GUI event and optional modal-window identity.
 // Outputs: Key identity or one fallback toggle for the owning canvas container.
 void PhotoPeakRootController::OnGuiEvent(Event_t* event, Window_t modal) {
@@ -425,14 +426,17 @@ void PhotoPeakRootController::OnGuiEvent(Event_t* event, Window_t modal) {
   fImpl->arrowKey = 0;
   fImpl->escapeCanvas = nullptr;
   fImpl->rangeCanvas = nullptr;
-  fImpl->logYFallbackCanvas = nullptr;
+  fImpl->fallbackCanvas = nullptr;
   if(!event || event->fType != kGKeyPress || !gVirtualX)
     return;
   UInt_t keysym = 0;
   char text[8] = {};
   gVirtualX->LookupString(event, text, sizeof(text), keysym);
+  // Some ROOT Cocoa versions report NSF9FunctionKey as F8 in LookupString.
+  const bool cocoaF9 = keysym == kKey_F8 && event->fCode == 0xf70c && gVirtualX->InheritsFrom("TGCocoa");
+  const bool viewKey = keysym == kKey_l || keysym == kKey_F9 || cocoaF9;
   const bool axisRange = keysym == kKey_E || (keysym == kKey_e && (event->fState & kKeyShiftMask));
-  if(keysym != kKey_Left && keysym != kKey_Right && keysym != kKey_Escape && keysym != kKey_l && !axisRange)
+  if(keysym != kKey_Left && keysym != kKey_Right && keysym != kKey_Escape && !viewKey && !axisRange)
     return;
   for(TCanvas* canvas : fImpl->canvases) {
     if(CanvasAlive(canvas) && canvas->GetCanvasID() >= 0 &&
@@ -441,11 +445,13 @@ void PhotoPeakRootController::OnGuiEvent(Event_t* event, Window_t modal) {
         fImpl->rangeCanvas = canvas;
       else if(keysym == kKey_Escape)
         fImpl->escapeCanvas = canvas;
-      else if(keysym == kKey_l) {
+      else if(viewKey) {
         auto* session = fImpl->active;
-        if(!modal && session && session->Canvas() == canvas && (!canvas->GetSelected() || !canvas->GetSelectedPad())) {
-          fImpl->logYFallbackCanvas = canvas;
-          session->HandleEvent({kKeyPress, kKey_l});
+        if(!modal && session && session->Canvas() == canvas &&
+           (cocoaF9 || !canvas->GetSelected() || !canvas->GetSelectedPad())) {
+          fImpl->fallbackCanvas = canvas;
+          fImpl->fallbackKey = static_cast<int>(keysym);
+          session->HandleEvent({kKeyPress, cocoaF9 ? kKey_F9 : fImpl->fallbackKey});
         }
       } else {
         fImpl->arrowCanvas = canvas;
@@ -462,8 +468,8 @@ void PhotoPeakRootController::OnGuiEvent(Event_t* event, Window_t modal) {
 // Outputs: Closed sessions without accessing destroyed pad primitives.
 void PhotoPeakRootController::OnCanvasClosed() {
   auto* canvas = static_cast<TCanvas*>(gTQSender);
-  if(fImpl->logYFallbackCanvas == canvas)
-    fImpl->logYFallbackCanvas = nullptr;
+  if(fImpl->fallbackCanvas == canvas)
+    fImpl->fallbackCanvas = nullptr;
   for(const auto& session : fImpl->sessions) {
     if(session->Canvas() == canvas)
       session->DetachTarget();
@@ -527,7 +533,7 @@ void PhotoPeakRootController::Poll() {
     fImpl->arrowCanvas = nullptr;
     fImpl->arrowKey = 0;
     fImpl->rangeCanvas = nullptr;
-    fImpl->logYFallbackCanvas = nullptr;
+    fImpl->fallbackCanvas = nullptr;
   }
 }
 
