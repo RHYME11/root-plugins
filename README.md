@@ -60,9 +60,17 @@ MatrixGate opens PhotoPeakFit on a separate spectrum snapshot. The snapshot uses
 
 ## Extract a histogram in ROOT
 
-Click **Extract histogram (x)** beside **Fit layer**, or press `x` on the active plot. PhotoPeakFit copies the selected histogram with its current binning, title, bin contents and errors. MatrixGate copies the active total projection or the selected **Raw**, **Scaled BG** or **Net** layer of the shown result, including hidden layers. Pending gate edits take effect after **Update**.
+Click **Extract histogram (x)** beside **Fit layer**, or give the source plot keyboard focus and press lowercase `x`. Each press draws an independent copy on a new ROOT canvas and keeps earlier extractions available. The copy preserves the histogram title, current binning, bin contents and errors.
 
-Every extraction opens a new canvas. Both plugins take the first available name in the sequence `extracted_hist`, `extracted_hist1`, `extracted_hist2`, and so on. The window title shows the assigned histogram name. Canvases follow the same rule with `extracted_canvas`. Generated object names use ASCII letters, digits, and underscores. Plot titles retain the original text.
+| Source plot | Histogram extracted |
+| --- | --- |
+| PhotoPeakFit spectrum | The histogram selected in **Fit layer** on the active pad |
+| MatrixGate total projection (left) | The total projection |
+| MatrixGate **Gated result** (right) | The **Raw**, **Scaled BG** or **Net** spectrum selected in **Fit layer**, even when that layer is hidden |
+
+MatrixGate uses the displayed result. Click **Update** before extracting if you want to include pending gate edits.
+
+Both plugins take the first available name in the sequence `extracted_hist`, `extracted_hist1`, `extracted_hist2`, and so on. The window title shows the assigned histogram name. Canvases follow the same rule with `extracted_canvas`. Generated object names use ASCII letters, digits, and underscores.
 
 For example, in a fresh ROOT session, extract RG6 in PhotoPeakFit and then Net in MatrixGate. You can access both spectra at the ROOT prompt.
 
@@ -87,7 +95,7 @@ Click the target plot to give it keyboard focus. In PhotoPeakFit, select the pad
 | --- | --- | --- |
 | Left click | Add a peak or select a nearby peak in **Pick peaks** mode | Click two edges to set a gate on the total projection in **Pick range** mode |
 | Shift + left click | Click twice to set the fit-range bounds in **Pick peaks** mode | |
-| `x` | Extract the selected fit-layer histogram | Extract the active total projection or selected result layer |
+| [`x` (extract histogram)](#extract-a-histogram-in-root) | Open the selected **Fit layer** histogram on a new canvas | Open the total projection (left) or selected **Fit layer** (right) on a new canvas |
 | `f` | Run the fit | Open PhotoPeakFit for the focused plot |
 | `Enter` | Run the fit | Apply gate edits on the total projection in **Pick range** mode |
 | `d` | Delete the selected peak | |
