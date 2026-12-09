@@ -375,8 +375,11 @@ bool PhotoPeakSession::ValidateRequest(const PhotoPeakFitRequest& request) {
     if(!validControl(effective.global[parameters[index]], names[index]))
       return false;
   }
-  if(!validControl(effective.widthScale, "WSCALE") || effective.widthScale.value <= 0.0)
-    return fail("WSCALE: require a positive value within valid limits.");
+  if(relative) {
+    const auto error = request.config.WidthScaleError();
+    if(!error.empty())
+      return fail(error);
+  }
   if(request.config.backgroundIterations < 1)
     return fail("Background iterations: enter a positive integer.");
   if(request.config.background == PhotoPeakBackgroundMode::Local &&

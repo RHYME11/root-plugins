@@ -30,7 +30,9 @@ PhotoPeakFit::Start(hist, gPad);
 
 In **Pick peaks** mode, click an existing peak marker on the spectrum to select it, then press lowercase `d` to delete only that peak. The `Delete` key does the same thing.
 
-For a multi-peak fit, enabling **Relative FWHM** initializes the reference width of each peak using `sqrt(F² + G² x + H² x²)`, with `x = centroid / 1000` in histogram-axis coordinates. The **Peaks** tab starts with `F = 9`, `G = 0.2`, and `H = 0` each time the mode becomes active. Edit these values for new peaks, or click **Recalculate peak widths** to apply them to all existing peaks at their current centroids. During fitting, **WSCALE** multiplies all reference widths by the same factor.
+For a multi-peak fit, enabling **Relative FWHM** initializes each reference width using `sqrt(F² + G²(centroid/1000) + H²(centroid/1000)²)` in histogram-axis units. The **Peaks** tab starts with the RadWare defaults `F = 3`, `G = 2`, and `H = 0` each time the mode becomes active. Edit these values for new peaks, or click **Recalculate peak widths** to apply them to all existing peaks at their current centroids.
+
+**WSCALE** multiplies all reference widths during fitting. It starts at `1` with default bounds of `0.1` to `10`. A value of `0.8` makes every peak 20% narrower. Choose **Limited** on the **Shape** tab to set custom positive bounds.
 
 Click the spectrum and press `F9` to show ROOT’s crosshair across the entire canvas, including all pads on a divided canvas. Press `F9` again to hide it. This works in both **Browse** and **Pick peaks** modes.
 

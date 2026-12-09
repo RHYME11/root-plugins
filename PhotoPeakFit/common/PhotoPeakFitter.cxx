@@ -647,6 +647,11 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
   const double midpoint = 0.5 * (low + high);
   const int peakCount = static_cast<int>(request.peaks.size());
   PhotoPeakFitConfig config = request.config;
+  if(config.relativeFwhm) {
+    output.message = config.WidthScaleError();
+    if(!output.message.empty())
+      return output;
+  }
   config.Normalize(request.peaks.size());
   PhotoPeakFitInput input(hist, config, low, high);
   input.Describe(output, config);

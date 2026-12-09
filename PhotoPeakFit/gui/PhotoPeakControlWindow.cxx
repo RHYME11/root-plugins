@@ -301,7 +301,8 @@ PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
     button->Associate(this);
     peaks->AddFrame(button, new TGLayoutHints(kLHintsLeft, 6, 4, 3, 3));
   }
-  fImpl->widthCurve = new TGGroupFrame(peaks, "Starting FWHM   (x = centroid / 1000)");
+  fImpl->widthCurve = new TGGroupFrame(peaks,
+    "Starting FWHM = sqrt(F^2 + G^2(centroid/1000) + H^2(centroid/1000)^2)");
   auto* coefficients = new TGHorizontalFrame(fImpl->widthCurve);
   const char* widthLabels[] = {"F", "G", "H"};
   for(int index = 0; index < 3; ++index) {
@@ -310,7 +311,7 @@ PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
   }
   fImpl->widthCurve->AddFrame(coefficients, new TGLayoutHints(kLHintsExpandX));
   addButton(fImpl->widthCurve, "Recalculate peak widths", kRecalculateWidths)->SetToolTipText(
-    "Set all reference widths to sqrt(F^2 + G^2*x + H^2*x^2) using the current centroids.");
+    "Apply the formula to every peak using its current centroid in histogram-axis units.");
   peaks->AddFrame(fImpl->widthCurve, new TGLayoutHints(kLHintsExpandX, 6, 6, 2, 2));
 
   auto* shape = fImpl->tabs->AddTab("Shape");

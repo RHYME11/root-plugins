@@ -24,6 +24,22 @@ double PhotoPeakFitConfig::StartingFwhm(double centroid, std::size_t peakCount) 
   return std::sqrt(std::max(f * f + g * g * x + hx * hx, 1.0e-12));
 }
 
+// ============== PhotoPeakFitConfig::WidthScaleError ==============
+// Purpose: Keep relative peak widths positive throughout the fit.
+// Inputs: WSCALE settings. Outputs: Validation message or an empty string.
+std::string PhotoPeakFitConfig::WidthScaleError() const {
+  if(!std::isfinite(widthScale.value) || widthScale.value <= 0.0)
+    return "WSCALE must be finite and greater than zero.";
+  if(widthScale.mode == PhotoPeakParameterMode::Fixed)
+    return {};
+  if(!std::isfinite(widthScale.lower) || !std::isfinite(widthScale.upper) ||
+     widthScale.lower <= 0.0 || widthScale.upper <= widthScale.lower)
+    return "WSCALE limits must be finite and satisfy 0 < Lower < Upper.";
+  if(widthScale.value < widthScale.lower || widthScale.value > widthScale.upper)
+    return "WSCALE must start within its limits. Choose Limited to edit the bounds.";
+  return {};
+}
+
 // ============== PhotoPeakFitConfig::Normalize ==============
 // Purpose: Enforce mode and relative-parameter invariants.
 // Inputs: Number of configured peak seeds.

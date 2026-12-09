@@ -30,11 +30,12 @@ struct PhotoPeakFitConfig {
   std::array<PhotoPeakParameterControl, kPhotoPeakNPars> global{};
   PhotoPeakParameterControl widthScale{1.0, PhotoPeakParameterMode::Free,
                                        0.1, 10.0};
-  static constexpr std::array<double, 3> defaultRelativeWidth{9.0, 0.2, 0.0};
+  static constexpr std::array<double, 3> defaultRelativeWidth{3.0, 2.0, 0.0};
   std::array<double, 3> relativeWidth = defaultRelativeWidth; // GF3 F, G, H.
 
   static PhotoPeakFitConfig Defaults();
   double StartingFwhm(double centroid, std::size_t peakCount) const;
+  std::string WidthScaleError() const;
   void Normalize(std::size_t peakCount);
 };
 
