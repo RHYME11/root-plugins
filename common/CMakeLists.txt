@@ -1,4 +1,4 @@
-add_library(RootPluginHistogram SHARED HistogramPreview.cxx)
+add_library(RootPluginHistogram SHARED HistogramPreview.cxx RootObjectName.cxx)
 target_compile_features(RootPluginHistogram PUBLIC cxx_std_17)
 target_include_directories(RootPluginHistogram PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

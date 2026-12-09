@@ -1,4 +1,5 @@
 #include <PhotoPeakFit/PhotoPeakFitter.h>
+#include "../../common/RootObjectName.h"
 
 #include <algorithm>
 #include <cmath>
@@ -559,7 +560,8 @@ PhotoPeakFitResult PhotoPeakFitter::FitSingle(TH1* hist, double fitLow, double f
   if(draw) {
     TVirtualPad* targetPad = pad ? pad : gPad;
     if(!targetPad) {
-      targetPad = new TCanvas("PhotoPeak_canvas", "PhotoPeak_canvas", 900, 650);
+      const auto name = RootPluginDetail::AvailableObjectName("PhotoPeak_canvas");
+      targetPad = new TCanvas(name.c_str(), "PhotoPeak_canvas", 900, 650);
       hist->Draw();
     } else {
       targetPad->cd();

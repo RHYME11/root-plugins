@@ -36,7 +36,7 @@ void StopAll();
 
 // ============== ExtractedHistogram ==============
 // Purpose: Access this plugin's most recent histogram extraction from ROOT.
-// Inputs: None. Outputs: Borrowed snapshot until the next successful extraction, or null.
+// Inputs: None. Outputs: Borrowed latest snapshot, or null before extraction or after its deletion.
 TH1* ExtractedHistogram();
 
 // ============== LastError ==============

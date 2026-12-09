@@ -10,6 +10,5 @@ TH1* const& LatestHistogram();
 }
 
 inline TH1* const& ghist = RootPlugins::LatestHistogram();
-inline TH1* const& extracted_hist = ghist;
 
 #endif

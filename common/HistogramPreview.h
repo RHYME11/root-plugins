@@ -4,9 +4,7 @@
 #include <memory>
 #include <TObject.h>
 
-class TCanvas;
 class TH1;
-class TVirtualPad;
 
 namespace RootPluginDetail {
 
@@ -14,15 +12,14 @@ class HistogramPreview : public TObject {
 public:
   HistogramPreview();
   ~HistogramPreview() override;
-  void Show(std::unique_ptr<TH1> snapshot, TVirtualPad* sourcePad);
+  void Show(std::unique_ptr<TH1> snapshot);
   void RecursiveRemove(TObject* object) override;
   // ============== Histogram ==============
   // Purpose: Access this plugin's snapshot. Inputs: None. Outputs: Borrowed histogram or null.
-  TH1* Histogram() const { return fHistogram.get(); }
+  TH1* Histogram() const { return fHistogram; }
 
 private:
-  std::unique_ptr<TCanvas> fCanvas;
-  std::unique_ptr<TH1> fHistogram;
+  TH1* fHistogram = nullptr;
 };
 
 } // namespace RootPluginDetail

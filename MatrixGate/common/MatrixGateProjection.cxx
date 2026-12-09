@@ -1,4 +1,5 @@
 #include "MatrixGateProjection.h"
+#include "../../common/RootObjectName.h"
 #include "MatrixGateBackground.h"
 
 #include <algorithm>
@@ -86,7 +87,7 @@ MatrixGate::GateBins ResolveGate(const MatrixGate::Gate& gate, const std::vector
 std::unique_ptr<TH1D> MakeSpectrum(const std::string& name, const std::string& title,
   const TAxis& axis, const std::vector<double>& edges, const char* countTitle) {
   TDirectory::TContext context(nullptr);
-  auto spectrum = std::make_unique<TH1D>(name.c_str(), title.c_str(), axis.GetNbins(), edges.data());
+  auto spectrum = std::make_unique<TH1D>(RootPluginDetail::Identifier(name).c_str(), title.c_str(), axis.GetNbins(), edges.data());
   spectrum->SetDirectory(nullptr);
   if(!spectrum->GetSumw2N())
     spectrum->Sumw2();

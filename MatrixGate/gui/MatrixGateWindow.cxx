@@ -1,4 +1,5 @@
 #include "MatrixGateWindow.h"
+#include "../../common/RootObjectName.h"
 #include "MatrixGateSession.h"
 #include "MatrixGateProjection.h"
 #include "MatrixGateReportView.h"
@@ -218,7 +219,8 @@ Window::Window(Session* session) : TGMainFrame(gClient->GetRoot(), 1320, 870), f
     auto* frame = new TGVerticalFrame(canvases, 640, 382);
     fImpl->plotFrames[total ? 0 : 1] = frame;
     canvases->AddFrame(frame, new TGLayoutHints(kLHintsExpandX | kLHintsExpandY, 2, 2, 2, 2));
-    auto* embedded = new TRootEmbeddedCanvas(total ? "MatrixGateTotal" : "MatrixGateResult", frame, 634, 376);
+    const auto name = RootPluginDetail::AvailableObjectName(total ? "MatrixGateTotal" : "MatrixGateResult");
+    auto* embedded = new TRootEmbeddedCanvas(name.c_str(), frame, 634, 376);
     frame->AddFrame(embedded, new TGLayoutHints(kLHintsExpandX | kLHintsExpandY, 3, 3, 3, 3));
     auto* status = new TGStatusBar(frame, 634, 22);
     status->SetName(total ? "MatrixGateTotalStatus" : "MatrixGateResultStatus");

@@ -711,7 +711,7 @@ void PhotoPeakSession::ExtractHistogram() {
   if(!ValidateTarget() || fState.fitting) return;
   auto copy = RootPluginDetail::CopyHistogramData(*fHistogram);
   if(!copy) { SetStatus("Could not copy this histogram."); return; }
-  ExtractionPreview().Show(std::move(copy), fPad);
+  ExtractionPreview().Show(std::move(copy));
   SetStatus("Extracted histogram drawn. Use ghist at the ROOT prompt.");
 }
 

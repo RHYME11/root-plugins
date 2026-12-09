@@ -1,4 +1,5 @@
 #include "MatrixGatePhotoPeakBridge.h"
+#include "../../../common/RootObjectName.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -28,7 +29,7 @@ bool Alive(TCanvas* canvas) { return canvas && gROOT && gROOT->GetListOfCanvases
 // Purpose: Own a detached histogram with no fit artifacts. Inputs: Spectrum/name. Outputs: Snapshot copy.
 std::unique_ptr<TH1D> CloneSnapshot(const TH1D& source, const std::string& name) {
   TDirectory::TContext context(nullptr);
-  auto snapshot = std::unique_ptr<TH1D>(static_cast<TH1D*>(source.Clone(name.c_str())));
+  auto snapshot = std::unique_ptr<TH1D>(static_cast<TH1D*>(source.Clone(RootPluginDetail::Identifier(name).c_str())));
   snapshot->SetDirectory(nullptr); snapshot->SetStats(false); snapshot->ResetBit(TObject::kCanDelete);
   snapshot->GetListOfFunctions()->Delete();
   return snapshot;
@@ -135,7 +136,7 @@ TCanvas* PhotoPeakBridge::Open(const std::string& key, const std::string& title,
     if(fit.canvas) { auto* old = fit.canvas; fit.canvas = nullptr; context.PadDeleted(old); delete old; }
     fit.stamp.reset();
     static unsigned long serial = 0;
-    const auto name = std::string("MatrixGateFit_") + std::to_string(++serial);
+    const auto name = RootPluginDetail::AvailableObjectName("MatrixGateFit_" + std::to_string(++serial));
     fit.spectrum = CloneSnapshot(source, name + "_spectrum");
     fit.canvas = new TCanvas(name.c_str(), title.c_str(), 900, 600);
     fit.canvas->SetBit(TObject::kMustCleanup); fit.spectrum->Draw("hist"); fit.canvas->Update();

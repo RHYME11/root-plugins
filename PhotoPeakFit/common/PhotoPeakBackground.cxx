@@ -1,4 +1,5 @@
 #include "PhotoPeakBackground.h"
+#include "../../common/RootObjectName.h"
 
 #include <algorithm>
 
@@ -109,7 +110,7 @@ TF1* RestorePhotoPeakBackground(TF1* residual, const PhotoPeakBackgroundEstimate
   auto evaluator = [fitted, estimate](double* x, double* parameters) {
     return fitted->EvalPar(x, parameters) + PhotoPeakBackgroundAt(estimate, x[0]);
   };
-  auto* display = new TF1((std::string(residual->GetName()) + "_display").c_str(),
+  auto* display = new TF1(RootPluginDetail::Identifier(std::string(residual->GetName()) + "_display").c_str(),
     evaluator, residual->GetXmin(), residual->GetXmax(), residual->GetNpar());
   display->SetParameters(residual->GetParameters());
   for(int parameter = 0; parameter < residual->GetNpar(); ++parameter) {

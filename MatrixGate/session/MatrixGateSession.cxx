@@ -1,4 +1,5 @@
 #include "MatrixGateSession.h"
+#include "../../common/RootObjectName.h"
 #include "MatrixGateWindow.h"
 #include "MatrixGatePhotoPeakBridge.h"
 #include "MatrixGateProjection.h"
@@ -69,7 +70,8 @@ bool Alive(TCanvas* canvas) {
 // Purpose: Clone and group display bins, retaining shared scale covariance. Inputs: Spectrum/group size/common shifts. Outputs: Detached display.
 std::unique_ptr<TH1D> Copy(const TH1D& source, int factor = 1, const std::vector<double>* commonShift = nullptr) {
   TDirectory::TContext context(nullptr);
-  auto output = std::unique_ptr<TH1D>(static_cast<TH1D*>(source.Clone((std::string(source.GetName()) + "_view").c_str())));
+  const auto stem = RootPluginDetail::Identifier(source.GetName());
+  auto output = std::unique_ptr<TH1D>(static_cast<TH1D*>(source.Clone((stem + "_view").c_str())));
   output->SetDirectory(nullptr);
   if(factor > 1) {
     std::vector<double> edges;
@@ -77,7 +79,7 @@ std::unique_ptr<TH1D> Copy(const TH1D& source, int factor = 1, const std::vector
       edges.push_back(source.GetXaxis()->GetBinLowEdge(bin));
     edges.push_back(source.GetXaxis()->GetBinUpEdge(source.GetNbinsX()));
     auto* grouped = static_cast<TH1D*>(output->Rebin(static_cast<int>(edges.size() - 1),
-      (std::string(source.GetName()) + "_grouped_view").c_str(), edges.data()));
+      (stem + "_grouped_view").c_str(), edges.data()));
     grouped->SetDirectory(nullptr); output.reset(grouped);
     if(commonShift) for(int group = 1; group <= output->GetNbinsX(); ++group) {
       double variance = 0.0, shift = 0.0, diagonalShift = 0.0;
@@ -630,7 +632,7 @@ void Session::ExtractHistogram(int layer) {
       copy = CopyResultLayer(fResult.projections[fResultIndex], layer);
   }
   if(!copy) { SetStatus("No histogram available for the selected layer."); return; }
-  ExtractionPreview().Show(std::move(copy), ActiveCanvas());
+  ExtractionPreview().Show(std::move(copy));
   SetStatus(std::string(fCurrent ? "" : "OUT OF DATE: last displayed result. ") +
     "Extracted histogram drawn. Use ghist at the ROOT prompt.");
 }

@@ -62,18 +62,22 @@ MatrixGate opens PhotoPeakFit on a separate spectrum snapshot. The snapshot uses
 
 Click **Extract histogram (x)** beside **Fit layer**, or press `x` on the active plot. PhotoPeakFit copies the selected histogram with its current binning, title, bin contents and errors. MatrixGate copies the active total projection or the selected **Raw**, **Scaled BG** or **Net** layer of the shown result, including hidden layers. Pending gate edits take effect after **Update**.
 
-The copy opens on a separate ROOT canvas. Repeat an extraction from the source to update the same preview window. Closing the preview keeps the histogram available at the prompt. Extracting while fitting a preview opens another canvas so you can continue working on the source.
+Every extraction opens a new canvas. Both plugins take the first available name in the sequence `extracted_hist`, `extracted_hist1`, `extracted_hist2`, and so on. The window title shows the assigned histogram name. Canvases follow the same rule with `extracted_canvas`. Generated object names use ASCII letters, digits, and underscores. Plot titles retain the original text.
 
-At the ROOT prompt, `ghist` and `extracted_hist` both point to the latest extraction from either plugin. The initial value is `nullptr`. For example, after extracting a total projection you can inspect, rebin, or fit its copy.
+For example, in a fresh ROOT session, extract RG6 in PhotoPeakFit and then Net in MatrixGate. You can access both spectra at the ROOT prompt.
 
 ```cpp
-ghist
-extracted_hist->Integral()
-ghist->Rebin(2);
-PhotoPeakFit::Start(ghist, gPad);  // With the extraction canvas selected
+extracted_hist->GetTitle()         // RG6
+extracted_hist1->Integral()       // Net
+ghist == extracted_hist1          // ghist tracks the latest extraction
+extracted_hist->SetName("rg6")
+rg6->Integral()
+extracted_canvas->cd()            // Return to the RG6 canvas
 ```
 
-Rebinning or fitting this copy preserves the source bins and errors. MatrixGate's **PhotoPeakFit (f)** action also fits a detached copy. Each plugin retains its latest extraction through `PhotoPeakFit::ExtractedHistogram()` or `MatrixGate::ExtractedHistogram()`. An ordinary saved pointer expires when that plugin replaces its copy. To keep a result, use `ghist->Write("my_spectrum")` with a writable ROOT file selected. The snapshot contains the histogram data and omits attached fits and canvas overlays.
+The next extraction can now use `extracted_hist` again. The renamed `rg6` and the Net spectrum remain available by name. Each open canvas can be selected independently. Closing a canvas keeps its histogram in memory. To release a copy you have finished with, use its name, for example `delete extracted_hist1;`. Use `rg6->Write("rg6")` with a writable ROOT file selected to keep RG6 across sessions.
+
+Both `PhotoPeakFit::ExtractedHistogram()` and `MatrixGate::ExtractedHistogram()` still return their plugin's latest copy. Rebinning or fitting a copy preserves the source. The snapshot includes histogram data and omits attached fits and canvas overlays.
 
 ## Shortcuts
 
