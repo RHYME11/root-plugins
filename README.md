@@ -11,13 +11,15 @@ make
 cmake --install build --prefix "$HOME/.local"
 ```
 
-Run the plugins in a desktop ROOT session. To skip installation, use the loader macros in `build/`.
+In a desktop ROOT session, load both plugin APIs with one macro. From the repository root, run:
+
+```cpp
+.x build/Load.C
+```
+
+For an installed build, use `.x ~/.local/Load.C`. The individual `LoadPhotoPeakFit.C` and `LoadMatrixGate.C` macros are also available.
 
 ## Start PhotoPeakFit in ROOT
-
-```bash
-root -l "$HOME/.local/LoadPhotoPeakFit.C"
-```
 
 At the ROOT prompt, open your file, draw a 1D histogram, and start PhotoPeakFit. Replace the example file and object names with your own.
 
@@ -39,10 +41,6 @@ Click the spectrum and press `F9` to show ROOT’s crosshair across the entire c
 The fit report opens with **PhotoPeakFit result for "histogram title" (histogram name)**. The heading appears in bold green in **Results** and in the terminal.
 
 ## Start MatrixGate in ROOT
-
-```bash
-root -l "$HOME/.local/LoadMatrixGate.C"
-```
 
 At the ROOT prompt, open your file and pass a `TH2` to MatrixGate. Keep the file open while using the matrix.
 

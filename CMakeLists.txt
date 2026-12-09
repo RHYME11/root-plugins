@@ -13,3 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 enable_testing()
 add_subdirectory(PhotoPeakFit)
 add_subdirectory(MatrixGate)
+
+include(GNUInstallDirs)
+configure_file(Load.C.in "${CMAKE_BINARY_DIR}/Load.C" @ONLY)
+install(FILES "${CMAKE_BINARY_DIR}/Load.C" DESTINATION .)

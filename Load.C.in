@@ -1,0 +1,31 @@
+#include <TInterpreter.h>
+#include <TString.h>
+#include <TSystem.h>
+
+// ============== Load ==============
+// Purpose: Load the public APIs of all plugins in this build or installation.
+// Inputs: None. Outputs: Plugin libraries and declarations available in ROOT.
+{
+  const TString prefix = gSystem->DirName(__FILE__);
+  const TString libdir = prefix + "/@CMAKE_INSTALL_LIBDIR@";
+#ifdef _WIN32
+  const TString separator = ";";
+#else
+  const TString separator = ":";
+#endif
+  // ROOT dictionaries resolve sibling libraries by basename.
+  const TString paths = separator + gSystem->GetDynamicPath() + separator;
+  if(!paths.Contains(separator + libdir + separator))
+    gSystem->AddDynamicPath(libdir);
+  gInterpreter->AddIncludePath(prefix + "/@CMAKE_INSTALL_INCLUDEDIR@");
+  for(const char* plugin : {"PhotoPeakFit", "MatrixGate"}) {
+    const TString library = libdir + "/lib" + plugin;
+    if(gSystem->Load(library) < 0) {
+      Error("Load", "cannot load %s", library.Data());
+      return;
+    }
+  }
+  if(!gInterpreter->Declare("#include <RootPlugins/HistogramPrompt.h>\n"
+      "#include <PhotoPeakFit/PhotoPeakRoot.h>\n#include <MatrixGate/MatrixGateRoot.h>"))
+    Error("Load", "cannot declare the ROOT plugin APIs");
+}
