@@ -368,7 +368,6 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
     default:
       return;
   }
-  TVirtualPad::TContext context(pad);
   PhotoPeakInputEvent input;
   input.type = event;
   input.code = event == kKeyPress ? (py ? py : px) : static_cast<int>(fImpl->arrowKey);
@@ -381,6 +380,12 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
     input.code = kKey_E;
     fImpl->rangeCanvas = nullptr;
   }
+  // Keep the new preview current when the user next types a ROOT command.
+  if(input.type == kKeyPress && input.code == kKey_x) {
+    session->HandleEvent(input);
+    return;
+  }
+  TVirtualPad::TContext context(pad);
   input.px = px;
   input.x = pad->PadtoX(pad->AbsPixeltoX(px));
   const int left = pad->XtoAbsPixel(pad->GetUxmin());

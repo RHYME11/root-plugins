@@ -14,6 +14,6 @@ void LoadPhotoPeakFit() {
     return;
   }
   gInterpreter->AddIncludePath(prefix + "/@CMAKE_INSTALL_INCLUDEDIR@");
-  if(!gInterpreter->Declare("#include <PhotoPeakFit/PhotoPeakRoot.h>"))
+  if(!gInterpreter->Declare("#include <RootPlugins/HistogramPrompt.h>\n#include <PhotoPeakFit/PhotoPeakRoot.h>"))
     Error("LoadPhotoPeakFit", "cannot declare the PhotoPeakFit API");
 }

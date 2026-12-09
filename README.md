@@ -62,14 +62,18 @@ MatrixGate opens PhotoPeakFit on a separate spectrum snapshot. The snapshot uses
 
 Click **Extract histogram (x)** beside **Fit layer**, or press `x` on the active plot. PhotoPeakFit copies the selected histogram with its current binning, title, bin contents and errors. MatrixGate copies the active total projection or the selected **Raw**, **Scaled BG** or **Net** layer of the shown result, including hidden layers. Pending gate edits take effect after **Update**.
 
-After extraction, use the corresponding accessor at the ROOT prompt.
+The copy opens on a separate ROOT canvas. Repeat an extraction from the source to update the same preview window. Closing the preview keeps the histogram available at the prompt. Extracting while fitting a preview opens another canvas so you can continue working on the source.
+
+At the ROOT prompt, `ghist` and `extracted_hist` both point to the latest extraction from either plugin. The initial value is `nullptr`. For example, after extracting a total projection you can inspect, rebin, or fit its copy.
 
 ```cpp
-PhotoPeakFit::ExtractedHistogram()->Integral();
-MatrixGate::ExtractedHistogram()->DrawCopy();
+ghist
+extracted_hist->Integral()
+ghist->Rebin(2);
+PhotoPeakFit::Start(ghist, gPad);  // With the extraction canvas selected
 ```
 
-Each plugin owns one detached histogram named `extracted_hist`, shared across its windows. It remains available after closing the source and is replaced on the next successful extraction in that plugin. The accessor returns `nullptr` before the first extraction. Fetch it again after extracting, and use `Write("my_spectrum")` on it in a writable ROOT file to keep a result. Attached fits and canvas overlays are omitted.
+Rebinning or fitting this copy preserves the source bins and errors. MatrixGate's **PhotoPeakFit (f)** action also fits a detached copy. Each plugin retains its latest extraction through `PhotoPeakFit::ExtractedHistogram()` or `MatrixGate::ExtractedHistogram()`. An ordinary saved pointer expires when that plugin replaces its copy. To keep a result, use `ghist->Write("my_spectrum")` with a writable ROOT file selected. The snapshot contains the histogram data and omits attached fits and canvas overlays.
 
 ## Shortcuts
 

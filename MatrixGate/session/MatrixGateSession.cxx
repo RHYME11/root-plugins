@@ -6,6 +6,7 @@
 #include <MatrixGate/detail/MatrixGateRootController.h>
 
 #include "../../common/HistogramSnapshot.h"
+#include "../../common/HistogramPreview.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -30,7 +31,12 @@
 namespace MatrixGate::Detail {
 namespace {
 
-std::unique_ptr<TH1> extractedHistogram;
+// ============== ExtractionPreview ==============
+// Purpose: Share a preview across this plugin's windows. Inputs: None. Outputs: Process-local owner.
+RootPluginDetail::HistogramPreview& ExtractionPreview() {
+  static RootPluginDetail::HistogramPreview preview;
+  return preview;
+}
 
 constexpr UInt_t kGateMarker = 0x4d470001;
 constexpr const char* kEvent = "ProcessedEvent(Int_t,Int_t,Int_t,TObject*)";
@@ -624,10 +630,9 @@ void Session::ExtractHistogram(int layer) {
       copy = CopyResultLayer(fResult.projections[fResultIndex], layer);
   }
   if(!copy) { SetStatus("No histogram available for the selected layer."); return; }
-  copy->SetName("extracted_hist");
-  extractedHistogram = std::move(copy);
+  ExtractionPreview().Show(std::move(copy), ActiveCanvas());
   SetStatus(std::string(fCurrent ? "" : "OUT OF DATE: last displayed result. ") +
-    "Histogram available at MatrixGate::ExtractedHistogram().");
+    "Extracted histogram drawn. Use ghist at the ROOT prompt.");
 }
 
 // ============== OpenPhotoPeak ==============
@@ -659,8 +664,10 @@ bool Session::OpenPhotoPeak(int layer) {
     snapshot = CopyResultLayer(projection, layer);
   }
   std::string error;
-  if(!fFits->Open(key.str(), title.str(), fActiveTotal, *snapshot, error)) { SetStatus(error); return false; }
+  auto* fitCanvas = fFits->Open(key.str(), title.str(), fActiveTotal, *snapshot, error);
+  if(!fitCanvas) { SetStatus(error); return false; }
   SetStatus("PhotoPeakFit opened for " + title.str() + ". Select peaks in its separate canvas, then press f to fit.");
+  fitCanvas->cd();
   return true;
 }
 
@@ -1018,4 +1025,4 @@ void Session::CanvasEvent(TCanvas* canvas, int event, int px, int py, TObject* s
 
 // ============== ExtractedHistogram ==============
 // Purpose: Expose the current extraction. Inputs: None. Outputs: Borrowed histogram or null.
-TH1* MatrixGate::ExtractedHistogram() { return Detail::extractedHistogram.get(); }
+TH1* MatrixGate::ExtractedHistogram() { return Detail::ExtractionPreview().Histogram(); }

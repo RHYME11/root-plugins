@@ -14,6 +14,6 @@ void LoadMatrixGate() {
     return;
   }
   gInterpreter->AddIncludePath(prefix + "/@CMAKE_INSTALL_INCLUDEDIR@");
-  if(!gInterpreter->Declare("#include <MatrixGate/MatrixGateRoot.h>"))
+  if(!gInterpreter->Declare("#include <RootPlugins/HistogramPrompt.h>\n#include <MatrixGate/MatrixGateRoot.h>"))
     Error("LoadMatrixGate", "cannot declare the MatrixGate API");
 }

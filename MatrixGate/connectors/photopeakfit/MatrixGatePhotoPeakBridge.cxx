@@ -116,8 +116,8 @@ bool PhotoPeakBridge::Load(std::string& error) {
 
 // ============== Open ==============
 // Purpose: Open or explicitly refresh one independent fitting snapshot. Inputs: Stable target/title/data. Outputs: Fit window/status.
-bool PhotoPeakBridge::Open(const std::string& key, const std::string& title, bool total, const TH1D& source, std::string& error) {
-  if(!Load(error)) return false;
+TCanvas* PhotoPeakBridge::Open(const std::string& key, const std::string& title, bool total, const TH1D& source, std::string& error) {
+  if(!Load(error)) return nullptr;
   TVirtualPad::TContext context;
   auto found = std::find_if(fFits.begin(), fFits.end(), [&](const auto& fit) { return fit->key == key; });
   if(found == fFits.end()) {
@@ -139,15 +139,15 @@ bool PhotoPeakBridge::Open(const std::string& key, const std::string& title, boo
     fit.spectrum = CloneSnapshot(source, name + "_spectrum");
     fit.canvas = new TCanvas(name.c_str(), title.c_str(), 900, 600);
     fit.canvas->SetBit(TObject::kMustCleanup); fit.spectrum->Draw("hist"); fit.canvas->Update();
-    if(!fApi->start(fit.spectrum.get(), fit.canvas)) { error = fApi->error(); return false; }
+    if(!fApi->start(fit.spectrum.get(), fit.canvas)) { error = fApi->error(); return nullptr; }
   } else if(fit.stale || !fit.baseline || !Same(*fit.baseline, source)) {
-    if(!fApi->refresh(fit.spectrum.get(), &source, fit.canvas)) { error = fApi->error(); return false; }
-  } else if(!fApi->start(fit.spectrum.get(), fit.canvas)) { error = fApi->error(); return false; }
+    if(!fApi->refresh(fit.spectrum.get(), &source, fit.canvas)) { error = fApi->error(); return nullptr; }
+  } else if(!fApi->start(fit.spectrum.get(), fit.canvas)) { error = fApi->error(); return nullptr; }
   if(fit.stamp) { fit.canvas->GetListOfPrimitives()->Remove(fit.stamp.get()); fit.stamp.reset(); }
   fit.baseline = CloneSnapshot(source, std::string(fit.spectrum->GetName()) + "_baseline");
   fit.title = title; fit.stale = false; fit.canvas->SetTitle(title.c_str());
   fit.canvas->Modified(); fit.canvas->Update();
-  return true;
+  return fit.canvas;
 }
 
 // ============== MarkStale ==============

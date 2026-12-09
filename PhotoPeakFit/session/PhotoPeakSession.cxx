@@ -1,6 +1,7 @@
 #include <PhotoPeakFit/PhotoPeakSession.h>
 
 #include "../../common/HistogramSnapshot.h"
+#include "../../common/HistogramPreview.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -28,7 +29,31 @@
 
 namespace {
 
-std::unique_ptr<TH1> extractedHistogram;
+// ============== ExtractionPreview ==============
+// Purpose: Share a preview across this plugin's windows. Inputs: None. Outputs: Process-local owner.
+RootPluginDetail::HistogramPreview& ExtractionPreview() {
+  static RootPluginDetail::HistogramPreview preview;
+  return preview;
+}
+
+// ============== RestoreHistogramData ==============
+// Purpose: Restore bins while retaining the live object's ROOT identity and owner.
+// Inputs: Drawn target and saved spectrum. Outputs: Updated data at the original address.
+void RestoreHistogramData(TH1& target, const TH1& source) {
+  const std::string name = target.GetName();
+  const auto id = target.GetUniqueID();
+  const bool referenced = target.TestBit(TObject::kIsReferenced);
+  const bool padOwned = target.TestBit(TObject::kCanDelete);
+  auto* owner = target.GetDirectory();
+  TDirectory::TContext directory(nullptr);
+  source.Copy(target);
+  target.SetName(name.c_str());
+  target.SetDirectory(owner);
+  target.SetUniqueID(id);
+  target.SetBit(TObject::kIsReferenced, referenced);
+  target.SetBit(TObject::kCanDelete, padOwned);
+  target.SetBit(TObject::kMustCleanup);
+}
 
 // ============== ReleaseSessionFitter ==============
 // Purpose: Release ROOT's retained fitter when it belongs to this session.
@@ -104,11 +129,7 @@ PhotoPeakSession::PhotoPeakSession(TCanvas* canvas, TVirtualPad* pad, TH1* histo
   fMarkers = std::make_unique<PhotoPeakMarkerController>(fPad, fHistogram);
   fDrawing = std::make_unique<PhotoPeakDrawController>(fPad, fHistogram);
   if(fHistogram) {
-    fOriginalHistogram.reset(dynamic_cast<TH1*>(
-      fHistogram->Clone((std::string(fHistogram->GetName()) +
-                         "_photopeak_original").c_str())));
-    if(fOriginalHistogram)
-      fOriginalHistogram->SetDirectory(nullptr);
+    fOriginalHistogram = RootPluginDetail::CopyHistogramData(*fHistogram);
     const int first = fHistogram->GetXaxis()->GetFirst();
     const int last = fHistogram->GetXaxis()->GetLast();
     fState.request.fitLow = fHistogram->GetXaxis()->GetBinLowEdge(first);
@@ -688,13 +709,10 @@ void PhotoPeakSession::RefreshGui() {
 // Purpose: Capture the active fit layer at its current binning. Inputs: None. Outputs: Latest ROOT snapshot.
 void PhotoPeakSession::ExtractHistogram() {
   if(!ValidateTarget() || fState.fitting) return;
-  if(fHistogram != extractedHistogram.get()) {
-    auto copy = RootPluginDetail::CopyHistogramData(*fHistogram);
-    if(!copy) { SetStatus("Could not copy this histogram."); return; }
-    copy->SetName("extracted_hist");
-    extractedHistogram = std::move(copy);
-  }
-  SetStatus("Histogram available at PhotoPeakFit::ExtractedHistogram().");
+  auto copy = RootPluginDetail::CopyHistogramData(*fHistogram);
+  if(!copy) { SetStatus("Could not copy this histogram."); return; }
+  ExtractionPreview().Show(std::move(copy), fPad);
+  SetStatus("Extracted histogram drawn. Use ghist at the ROOT prompt.");
 }
 
 // ============== PhotoPeakSession::Rebin ==============
@@ -707,12 +725,10 @@ void PhotoPeakSession::Rebin(bool undo) {
   const auto* axis = fHistogram->GetXaxis();
   const double low = axis->GetBinLowEdge(axis->GetFirst());
   const double high = axis->GetBinUpEdge(axis->GetLast());
-  const std::string name = fHistogram->GetName();
   Changed();
   if(undo) {
     fState.rebinFactor /= 2;
-    fOriginalHistogram->Copy(*fHistogram);
-    fHistogram->SetName(name.c_str());
+    RestoreHistogramData(*fHistogram, *fOriginalHistogram);
     if(fState.rebinFactor > 1)
       fHistogram->Rebin(fState.rebinFactor);
   } else {
@@ -788,11 +804,8 @@ bool PhotoPeakSession::RefreshSnapshot(const TH1& snapshot) {
   TVirtualPad::TContext context(fPad);
   TDirectory::TContext directory(nullptr);
   CancelDrag(); Changed(); fMarkers->Clear(); RemovePhotoPeakBackground(fPad, fHistogram);
-  const std::string name = fHistogram->GetName();
-  snapshot.Copy(*fHistogram); fHistogram->SetName(name.c_str()); fHistogram->SetDirectory(nullptr);
-  fHistogram->ResetBit(TObject::kCanDelete); fHistogram->SetBit(TObject::kMustCleanup);
-  fOriginalHistogram.reset(static_cast<TH1*>(fHistogram->Clone((name + "_photopeak_original").c_str())));
-  fOriginalHistogram->SetDirectory(nullptr);
+  RestoreHistogramData(*fHistogram, snapshot);
+  fOriginalHistogram = RootPluginDetail::CopyHistogramData(*fHistogram);
   while(fState.rebinFactor > fHistogram->GetNbinsX()) fState.rebinFactor /= 2;
   if(fState.rebinFactor > 1) fHistogram->Rebin(fState.rebinFactor);
   const auto* axis = fHistogram->GetXaxis();
@@ -888,4 +901,4 @@ bool PhotoPeakSession::CopySettings(const PhotoPeakSession& source) {
 
 // ============== ExtractedHistogram ==============
 // Purpose: Expose the current extraction. Inputs: None. Outputs: Borrowed histogram or null.
-TH1* PhotoPeakFit::ExtractedHistogram() { return extractedHistogram.get(); }
+TH1* PhotoPeakFit::ExtractedHistogram() { return ExtractionPreview().Histogram(); }

@@ -15,7 +15,7 @@ class PhotoPeakBridge : public TObject {
 public:
   PhotoPeakBridge();
   ~PhotoPeakBridge() override;
-  bool Open(const std::string& key, const std::string& title, bool total, const TH1D& spectrum, std::string& error);
+  TCanvas* Open(const std::string& key, const std::string& title, bool total, const TH1D& spectrum, std::string& error);
   void InvalidateGated(const std::string& reason);
   void InvalidateAll(const std::string& reason);
   void CheckTotal(const TH1D& spectrum);
