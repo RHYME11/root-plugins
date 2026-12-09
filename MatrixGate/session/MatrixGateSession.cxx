@@ -5,6 +5,7 @@
 #include <MatrixGate/MatrixGateRoot.h>
 #include <MatrixGate/detail/MatrixGateRootController.h>
 
+#include "../../common/HistogramSnapshot.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -28,6 +29,8 @@
 
 namespace MatrixGate::Detail {
 namespace {
+
+std::unique_ptr<TH1> extractedHistogram;
 
 constexpr UInt_t kGateMarker = 0x4d470001;
 constexpr const char* kEvent = "ProcessedEvent(Int_t,Int_t,Int_t,TObject*)";
@@ -596,6 +599,37 @@ void Session::Activate(TCanvas* canvas) {
 // Purpose: Resolve the shared toolbar target without consulting gPad. Inputs: None. Outputs: Owned canvas.
 TCanvas* Session::ActiveCanvas() const { return fActiveTotal ? TotalCanvas() : ResultCanvas(); }
 
+// ============== CopyResultLayer ==============
+// Purpose: Materialize a result layer even when hidden, with the displayed grouping and covariance.
+// Inputs: Valid projection and layer index. Outputs: Detached spectrum with the result plot's X range.
+std::unique_ptr<TH1D> Session::CopyResultLayer(const Projection& projection, int layer) const {
+  const TH1D* sources[] = {projection.raw.get(), projection.subtracted.get(), projection.net.get()};
+  auto copy = Copy(*sources[layer], RebinFactor(false), layer ? &projection.systematicShift : nullptr);
+  RestoreView(*copy, ReadView(Display(ResultCanvas())));
+  return copy;
+}
+
+// ============== ExtractHistogram ==============
+// Purpose: Capture the last plotted spectrum without committing pending gate edits.
+// Inputs: Fit layer of the active plot. Outputs: Latest standalone histogram or a status message.
+void Session::ExtractHistogram(int layer) {
+  if(fClosed) return;
+  std::unique_ptr<TH1> copy;
+  if(fActiveTotal && fTotalDisplay) {
+    copy = RootPluginDetail::CopyHistogramData(*fTotalDisplay);
+  } else if(!fActiveTotal && layer >= 0 && layer < 3 && fResultIndex < fResult.projections.size()) {
+    if(fDisplays[layer])
+      copy = RootPluginDetail::CopyHistogramData(*fDisplays[layer]);
+    else
+      copy = CopyResultLayer(fResult.projections[fResultIndex], layer);
+  }
+  if(!copy) { SetStatus("No histogram available for the selected layer."); return; }
+  copy->SetName("extracted_hist");
+  extractedHistogram = std::move(copy);
+  SetStatus(std::string(fCurrent ? "" : "OUT OF DATE: last displayed result. ") +
+    "Histogram available at MatrixGate::ExtractedHistogram().");
+}
+
 // ============== OpenPhotoPeak ==============
 // Purpose: Fit an independent current projection snapshot using the optional PhotoPeakFit component.
 // Inputs: Result layer (Raw/BG/Net); total target ignores layer. Outputs: Raised/refreshed native fitting window.
@@ -618,13 +652,11 @@ bool Session::OpenPhotoPeak(int layer) {
       SetStatus("Choose a current gated result before opening PhotoPeakFit."); return false;
     }
     const auto& projection = fResult.projections[fResultIndex];
-    const TH1D* sources[] = {projection.raw.get(), projection.subtracted.get(), projection.net.get()};
     const char* names[] = {"Raw", "Scaled BG", "Net"};
     key << "gated:" << layer << ':' << static_cast<int>(fResult.config.combination);
     title << names[layer] << " | " << ToString(fResult.config.combination);
     for(const auto& gate : projection.gates) { key << ':' << gate.requested.id; title << " | " << gate.requested.name; }
-    snapshot = Copy(*sources[layer], RebinFactor(false), layer ? &projection.systematicShift : nullptr);
-    RestoreView(*snapshot, ReadView(Display(ResultCanvas())));
+    snapshot = CopyResultLayer(projection, layer);
   }
   std::string error;
   if(!fFits->Open(key.str(), title.str(), fActiveTotal, *snapshot, error)) { SetStatus(error); return false; }
@@ -983,3 +1015,7 @@ void Session::CanvasEvent(TCanvas* canvas, int event, int px, int py, TObject* s
 }
 
 } // namespace MatrixGate::Detail
+
+// ============== ExtractedHistogram ==============
+// Purpose: Expose the current extraction. Inputs: None. Outputs: Borrowed histogram or null.
+TH1* MatrixGate::ExtractedHistogram() { return Detail::extractedHistogram.get(); }

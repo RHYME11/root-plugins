@@ -30,6 +30,11 @@ bool Stop(TVirtualPad* pad = nullptr);
 // Outputs: Released session resources and event connections.
 void StopAll();
 
+// ============== ExtractedHistogram ==============
+// Purpose: Access this plugin's most recent histogram extraction from ROOT.
+// Inputs: None. Outputs: Borrowed snapshot until the next successful extraction, or null.
+TH1* ExtractedHistogram();
+
 // ============== LastError ==============
 // Purpose: Read the most recent public API diagnostic.
 // Inputs: None.

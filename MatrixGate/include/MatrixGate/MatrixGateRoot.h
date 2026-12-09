@@ -34,6 +34,11 @@ bool Stop(TH2* matrix);
 // Inputs: None. Outputs: Released sessions and deferred native window cleanup.
 void StopAll();
 
+// ============== ExtractedHistogram ==============
+// Purpose: Access this plugin's most recent histogram extraction from ROOT.
+// Inputs: None. Outputs: Borrowed snapshot until the next successful extraction, or null.
+TH1* ExtractedHistogram();
+
 // ============== LastError ==============
 // Purpose: Read the latest interactive API diagnostic.
 // Inputs: None. Outputs: Message valid until the next interactive API call.

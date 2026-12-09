@@ -238,6 +238,7 @@ Window::Window(Session* session) : TGMainFrame(gClient->GetRoot(), 1320, 870), f
   button(controls, "Rebin (w)", kRebin); button(controls, "Undo (q)", kUndo);
   button(controls, "PhotoPeakFit (f)", kPhotoPeakFit);
   combo(controls, "Fit layer", kFitLayer, {{0, "Raw"}, {1, "Scaled BG"}, {2, "Net"}}, 100)->Select(2, false);
+  button(controls, "Extract histogram (x)", kExtractHistogram);
   label(controls, "Arrows: pan | o: unzoom | Shift+E: X range");
   fImpl->buttons.at(kPhotoPeakFit)->SetToolTipText("Open a separate PhotoPeakFit snapshot for the red-framed plot. Result fits use the explicitly selected layer.");
   auto* resultRow = row(this);
@@ -524,6 +525,7 @@ Bool_t Window::ProcessMessage(Long_t message, Long_t first, Long_t second) {
   }
   if(first == kRebin || first == kUndo) { session->Rebin(session->ActiveCanvas(), first == kUndo); return kTRUE; }
   if(first == kPhotoPeakFit) { session->OpenPhotoPeak(FitLayer()); return kTRUE; }
+  if(first == kExtractHistogram) { session->ExtractHistogram(FitLayer()); return kTRUE; }
   if(first == kFitLayer) return kTRUE;
   if(first == kExit) { CloseWindow(); return kTRUE; }
   if(first == kUpdate) { Submit(true); return kTRUE; }

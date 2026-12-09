@@ -44,6 +44,7 @@ public:
   void Render(bool resetView = false);
   void Activate(TCanvas* canvas);
   TCanvas* ActiveCanvas() const;
+  void ExtractHistogram(int layer);
   bool OpenPhotoPeak(int layer);
   // ============== ActiveTotal ==============
   // Purpose: Read the shared toolbar target. Inputs: None. Outputs: Total/result selector.
@@ -117,6 +118,7 @@ private:
     double anchor = 0.0;
     std::uint64_t anchorId = 0;
   };
+  std::unique_ptr<TH1D> CopyResultLayer(const Projection& projection, int layer) const;
   void Changed();
   void ClearDrawings();
   void DrawMarkers();

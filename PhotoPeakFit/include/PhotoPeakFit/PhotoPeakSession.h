@@ -32,6 +32,7 @@ class PhotoPeakSession {
     void SelectPeak(std::uint64_t id);
     void RemoveSelectedPeak();
     void SetInteraction(PhotoPeakInteraction mode);
+    void ExtractHistogram();
     void Rebin(bool undo);
     void Pan(int direction);
     void Unzoom();

@@ -27,6 +27,7 @@
 #pragma link C++ function MatrixGate::Update;
 #pragma link C++ function MatrixGate::Stop;
 #pragma link C++ function MatrixGate::StopAll;
+#pragma link C++ function MatrixGate::ExtractedHistogram;
 #pragma link C++ function MatrixGate::LastError;
 #pragma link C++ class MatrixGate::Detail::RootController+;
 #endif

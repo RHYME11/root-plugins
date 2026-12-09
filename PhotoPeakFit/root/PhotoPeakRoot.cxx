@@ -434,7 +434,7 @@ void PhotoPeakRootController::OnGuiEvent(Event_t* event, Window_t modal) {
   gVirtualX->LookupString(event, text, sizeof(text), keysym);
   // Some ROOT Cocoa versions report NSF9FunctionKey as F8 in LookupString.
   const bool cocoaF9 = keysym == kKey_F8 && event->fCode == 0xf70c && gVirtualX->InheritsFrom("TGCocoa");
-  const bool viewKey = keysym == kKey_l || keysym == kKey_F9 || cocoaF9;
+  const bool viewKey = keysym == kKey_x || keysym == kKey_l || keysym == kKey_F9 || cocoaF9;
   const bool axisRange = keysym == kKey_E || (keysym == kKey_e && (event->fState & kKeyShiftMask));
   if(keysym != kKey_Left && keysym != kKey_Right && keysym != kKey_Escape && !viewKey && !axisRange)
     return;

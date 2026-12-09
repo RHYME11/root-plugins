@@ -42,6 +42,7 @@ set_target_properties(PhotoPeakFit PROPERTIES
 )
 
 ROOT_GENERATE_DICTIONARY(G__PhotoPeakFit
+  PhotoPeakFit/PhotoPeakRoot.h
   PhotoPeakFit/detail/PhotoPeakRootController.h
   MODULE PhotoPeakFit
   LINKDEF root/PhotoPeakLinkDef.h

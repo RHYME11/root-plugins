@@ -20,7 +20,7 @@ enum WidgetId {
   kIntegral, kOverlap, kIterations, kOptions, kComptonGap, kSymmetric,
   kUseFitRange, kFitLow, kFitHigh, kUseNormRange, kNormLow, kNormHigh,
   kAutomaticCurve, kGateUnder, kGateOver, kResultUnder, kResultOver,
-  kActivePlot, kRebin, kUndo, kPhotoPeakFit, kFitLayer
+  kActivePlot, kRebin, kUndo, kPhotoPeakFit, kFitLayer, kExtractHistogram
 };
 
 class Window : public TGMainFrame {

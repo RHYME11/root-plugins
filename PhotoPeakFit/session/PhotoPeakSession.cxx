@@ -1,5 +1,6 @@
 #include <PhotoPeakFit/PhotoPeakSession.h>
 
+#include "../../common/HistogramSnapshot.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -16,6 +17,7 @@
 #include <TVirtualPad.h>
 
 #include <PhotoPeakFit/PhotoPeakControlWindow.h>
+#include <PhotoPeakFit/PhotoPeakRoot.h>
 #include <PhotoPeakFit/detail/PhotoPeakRootController.h>
 #include <PhotoPeakFit/PhotoPeakFitter.h>
 
@@ -25,6 +27,8 @@
 #include "PhotoPeakBackground.h"
 
 namespace {
+
+std::unique_ptr<TH1> extractedHistogram;
 
 // ============== ReleaseSessionFitter ==============
 // Purpose: Release ROOT's retained fitter when it belongs to this session.
@@ -140,6 +144,7 @@ bool PhotoPeakSession::HandleEvent(const PhotoPeakInputEvent& event) {
       case kKey_f:
       case kKey_Return:
       case kKey_Enter: Fit(); break;
+      case kKey_x: ExtractHistogram(); break;
       case kKey_n: Clean(); break;
       case kKey_w: Rebin(false); break;
       case kKey_q: Rebin(true); break;
@@ -679,6 +684,19 @@ void PhotoPeakSession::RefreshGui() {
     fWindow->Refresh();
 }
 
+// ============== PhotoPeakSession::ExtractHistogram ==============
+// Purpose: Capture the active fit layer at its current binning. Inputs: None. Outputs: Latest ROOT snapshot.
+void PhotoPeakSession::ExtractHistogram() {
+  if(!ValidateTarget() || fState.fitting) return;
+  if(fHistogram != extractedHistogram.get()) {
+    auto copy = RootPluginDetail::CopyHistogramData(*fHistogram);
+    if(!copy) { SetStatus("Could not copy this histogram."); return; }
+    copy->SetName("extracted_hist");
+    extractedHistogram = std::move(copy);
+  }
+  SetStatus("Histogram available at PhotoPeakFit::ExtractedHistogram().");
+}
+
 // ============== PhotoPeakSession::Rebin ==============
 // Purpose: Rebin or undo from the session's original histogram copy.
 // Inputs: Undo flag. Outputs: Changed binning, refreshed markers and stale results.
@@ -867,3 +885,7 @@ bool PhotoPeakSession::CopySettings(const PhotoPeakSession& source) {
   ValidateRequest(fState.request);
   return true;
 }
+
+// ============== ExtractedHistogram ==============
+// Purpose: Expose the current extraction. Inputs: None. Outputs: Borrowed histogram or null.
+TH1* PhotoPeakFit::ExtractedHistogram() { return extractedHistogram.get(); }

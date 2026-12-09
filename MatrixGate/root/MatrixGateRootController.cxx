@@ -188,6 +188,7 @@ void RootController::OnCanvasEvent(Int_t event, Int_t px, Int_t py, TObject* sel
 // Purpose: Apply one key even immediately after ROOT clears its selected drawing.
 // Inputs: Owning session/canvas/normalized key. Outputs: One plot-local action or native dialog.
 void RootController::HandleKey(Session* owner, TCanvas* canvas, int key) {
+  if(key == kKey_x) { owner->ExtractHistogram(owner->ControlWindow()->FitLayer()); return; }
   if(key == kKey_f) { owner->OpenPhotoPeak(owner->ControlWindow()->FitLayer()); return; }
   if(key == kKey_E && owner->Display(canvas) && !gROOT->IsBatch()) {
     auto* histogram = owner->Display(canvas);
@@ -224,7 +225,7 @@ void RootController::OnGuiEvent(Event_t* event, Window_t) {
   // Some ROOT Cocoa versions report NSF9FunctionKey as F8 in LookupString.
   const bool cocoaF9 = key == kKey_F8 && event->fCode == 0xf70c && gVirtualX->InheritsFrom("TGCocoa");
   const bool viewKey = key == kKey_o || key == kKey_w || key == kKey_q ||
-    key == kKey_f || key == kKey_l || key == kKey_F9 || cocoaF9;
+    key == kKey_f || key == kKey_x || key == kKey_l || key == kKey_F9 || cocoaF9;
   if(key != kKey_Left && key != kKey_Right && key != kKey_Escape && !range && !viewKey) return;
   for(const auto& session : fImpl->sessions) if(!session->Closed()) {
     for(auto* canvas : {session->TotalCanvas(), session->ResultCanvas()}) {

@@ -59,6 +59,7 @@ enum ControlId {
   kUnzoom,
   kUpdateBackground,
   kDisableBackground,
+  kExtractHistogram,
   kCopyResultSelected = 130,
   kCopyResultAll,
   kBackDecreasingWindow = 500,
@@ -247,6 +248,7 @@ PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
   fImpl->layer->Resize(240, 24);
   fImpl->layer->Associate(this);
   layers->AddFrame(fImpl->layer, new TGLayoutHints(kLHintsExpandX, 4, 4));
+  addButton(layers, "Extract histogram (x)", kExtractHistogram);
   AddFrame(layers, new TGLayoutHints(kLHintsExpandX, 5, 5, 3, 3));
   fImpl->copySource = new TGLabel(this, "Copy source: none");
   fImpl->copySource->SetTextJustify(kTextLeft);
@@ -497,6 +499,7 @@ Bool_t PhotoPeakControlWindow::ProcessMessage(Long_t message, Long_t parameter1,
     PhotoPeakRootController::Instance().SelectLayer(static_cast<int>(parameter2));
     return kTRUE;
   }
+  if(parameter1 == kExtractHistogram) { fImpl->session->ExtractHistogram(); return kTRUE; }
   if(parameter1 == kCopyPrevious) {
     auto* current = fImpl->session;
     auto* previous = fImpl->previous;
