@@ -30,7 +30,7 @@ public:
   void OnGuiEvent(Event_t* event, Window_t window);
   void OnCanvasClosed();
   void RecursiveRemove(TObject* object) override;
-  void Poll();
+  void Poll(bool stopIfIdle = false);
 
   ClassDefOverride(PhotoPeakRootController, 0)
 

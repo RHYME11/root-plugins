@@ -27,8 +27,12 @@ At the ROOT prompt, open your file, draw a 1D histogram, and start PhotoPeakFit.
 auto* file = TFile::Open("data.root");
 auto* hist = file->Get<TH1>("spectrum");
 hist->Draw();
-PhotoPeakFit::Start(hist, gPad);
+PhotoPeakFit::Start();
 ```
+
+`Start()` uses the current ROOT pad (`gPad`). On a canvas divided with `c->Divide(3,2)`, use `c->cd(6)` before `Start()` to start on the spectrum drawn in pad 6. To specify the target explicitly, use `PhotoPeakFit::Start(hist, pad)`.
+
+Start once, then click the spectrum in any ordinary native canvas or subpad, including canvases opened later. The first click selects the target. The same editor follows it and restores that spectrum's peak selections and fit range. Use `PhotoPeakFit::StopAll()` to end the mode across canvases.
 
 In **Pick peaks** mode, click an existing peak marker on the spectrum to select it, then press lowercase `d` to delete only that peak. The `Delete` key does the same thing.
 
@@ -54,7 +58,7 @@ The right-hand **Gated result** plot shows the scaled background as a red dashed
 
 Click the total projection or **Gated result** plot and press `F9` to show or hide its crosshair. Each plot has its own setting in both **Browse** and **Pick range** modes.
 
-MatrixGate opens PhotoPeakFit on a separate spectrum snapshot. The snapshot uses the same shortcuts and fit report as a standalone PhotoPeakFit session.
+MatrixGate handles clicks and shortcuts on its two embedded plots. Its **PhotoPeakFit (f)** button opens the selected spectrum on a separate canvas in the shared PhotoPeakFit editor. Click that snapshot or any other open spectrum to switch between them.
 
 ## Extract a histogram in ROOT
 

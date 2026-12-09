@@ -76,4 +76,9 @@ if(MATRIXGATE_BUILD_TESTS)
   endif()
   add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../tests/matrixgate"
     "${CMAKE_BINARY_DIR}/matrixgate-tests")
+  if(TARGET PhotoPeakFit AND PHOTOPEAK_BUILD_TESTS)
+    add_test(NAME plugin_canvas_switch COMMAND "${ROOT_BINDIR}/root" -n -l -b -q
+      "${CMAKE_BINARY_DIR}/Load.C" "${CMAKE_BINARY_DIR}/Load.C"
+      "${CMAKE_CURRENT_SOURCE_DIR}/../tests/CanvasSwitchTests.C")
+  endif()
 endif()

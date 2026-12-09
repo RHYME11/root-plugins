@@ -7,8 +7,8 @@ class TVirtualPad;
 namespace PhotoPeakFit {
 
 // ============== Start ==============
-// Purpose: Open or raise a fit session for one drawn one-dimensional histogram.
-// Inputs: Optional histogram and pad; omitted arguments use the current selection.
+// Purpose: Open the shared editor and follow clicks on native spectrum canvases.
+// Inputs: Optional drawn 1D histogram and pad. The pad defaults to gPad.
 // Outputs: Success, or false with a diagnostic available through LastError().
 bool Start(TH1* histogram = nullptr, TVirtualPad* pad = nullptr);
 

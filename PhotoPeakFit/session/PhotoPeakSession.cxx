@@ -327,6 +327,7 @@ void PhotoPeakSession::Abandon() {
 // Outputs: Closed session with all PhotoPeak resources released.
 void PhotoPeakSession::ExitMode() {
   Abandon();
+  if(fManaged) PhotoPeakRootController::Instance().Poll(true);
 }
 
 // ============== PhotoPeakSession::RaiseWindow ==============

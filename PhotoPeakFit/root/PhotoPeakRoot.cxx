@@ -5,6 +5,7 @@
 
 #include <PhotoPeakFit/detail/PhotoPeakRootController.h>
 #include "PhotoPeakTarget.h"
+#include "../../common/PluginCanvas.h"
 
 #include <algorithm>
 #include <functional>
@@ -131,6 +132,7 @@ public:
   std::set<TCanvas*> canvases;
   SessionTimer timer;
   std::string error;
+  bool eventsConnected = false;
   bool guiConnected = false;
   TCanvas* arrowCanvas = nullptr;
   UInt_t arrowKey = 0;
@@ -185,6 +187,10 @@ bool PhotoPeakRootController::Start(TH1* histogram, TVirtualPad* pad) {
     fImpl->error = "PhotoPeakFit requires a native ROOT TCanvas";
     return false;
   }
+  if(RootPluginDetail::IsReservedPluginCanvas(*canvas)) {
+    fImpl->error = "this plot is managed by its plugin; open a separate spectrum for fitting";
+    return false;
+  }
   TH1* target = histogram;
   if(!target && fImpl->Find(pad)) target = fImpl->Find(pad)->Histogram();
   if(!target) {
@@ -204,18 +210,19 @@ bool PhotoPeakRootController::Start(TH1* histogram, TVirtualPad* pad) {
     }
   }
   if(!fImpl->canvases.count(canvas)) {
-    if(!canvas->GetShowEventStatus())
-      canvas->ToggleEventStatus();
-    const bool events = canvas->Connect(kCanvasEvent, kController, this,
-      "OnEvent(Int_t,Int_t,Int_t,TObject*)");
     const bool closed = canvas->Connect("Closed()", kController, this,
       "OnCanvasClosed()");
-    if(!events || !closed) {
+    if(closed && !fImpl->eventsConnected)
+      fImpl->eventsConnected = TQObject::Connect("TCanvas", kCanvasEvent, kController, this,
+        "OnEvent(Int_t,Int_t,Int_t,TObject*)");
+    if(!closed || !fImpl->eventsConnected) {
       canvas->Disconnect(nullptr, this);
       fImpl->error = "cannot connect ROOT canvas signals";
       return false;
     }
     fImpl->canvases.insert(canvas);
+    if(!canvas->GetShowEventStatus())
+      canvas->ToggleEventStatus();
   }
   target->SetBit(TObject::kMustCleanup);
   fImpl->sessions.push_back(std::make_unique<PhotoPeakSession>(canvas, pad, target, false));
@@ -254,6 +261,7 @@ bool PhotoPeakRootController::RefreshSnapshot(TH1* target, const TH1* snapshot, 
     if(session->Histogram() != target || !session->RefreshSnapshot(*snapshot)) {
       fImpl->error = "Snapshot refresh failed; finish invalid PhotoPeakFit edits or close its current dialog first."; return false;
     }
+    Activate(session);
     return true;
   }
   TVirtualPad::TContext context(pad);
@@ -287,7 +295,6 @@ bool PhotoPeakRootController::Stop(TVirtualPad* pad) {
     return false;
   }
   session->ExitMode();
-  Poll();
   return true;
 }
 
@@ -309,7 +316,7 @@ void PhotoPeakRootController::StopAll() {
     window->DetachSession();
     window->DeleteWindow();
   }
-  Poll();
+  Poll(true);
 }
 
 // ============== PhotoPeakRootController::LastError ==============
@@ -327,14 +334,19 @@ const char* PhotoPeakRootController::LastError() const {
 void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
   TObject* selected) {
   auto* canvas = static_cast<TCanvas*>(gTQSender);
-  if(!fImpl->canvases.count(canvas))
+  const bool click = event == kButton1Down || event == kButton1Shift || event == kButton1Double;
+  if(!fImpl->canvases.count(canvas) &&
+     (!click || canvas->IsWeb() || RootPluginDetail::IsReservedPluginCanvas(*canvas)))
     return;
   TVirtualPad* pad = canvas->GetSelectedPad();
   if(!pad)
     pad = canvas;
-  if(event == kButton1Down || event == kButton1Shift || event == kButton1Double) {
+  if(click) {
     auto* candidate = fImpl->Find(pad);
     if(!candidate || candidate != fImpl->active) {
+      if(!dynamic_cast<TH1*>(selected) && !dynamic_cast<TFrame*>(selected) &&
+         selected != pad && !(selected && selected->GetUniqueID() == kPhotoPeakMarkerObject))
+        return;
       Start(candidate ? candidate->Histogram() : nullptr, pad);
       return;
     }
@@ -502,9 +514,9 @@ void PhotoPeakRootController::RecursiveRemove(TObject* object) {
 
 // ============== PhotoPeakRootController::Poll ==============
 // Purpose: Validate drawings and disconnect canvases without active sessions.
-// Inputs: API entry or synchronous timer tick.
+// Inputs: Whether an explicit exit should stop listening after the last session.
 // Outputs: Safe inactive sessions and no unnecessary event hooks.
-void PhotoPeakRootController::Poll() {
+void PhotoPeakRootController::Poll(bool stopIfIdle) {
   if(fImpl->active && fImpl->active->IsClosed() && fImpl->border) {
     if(IsPhotoPeakPadAlive(fImpl->borderCanvas, fImpl->borderPad)) {
       fImpl->borderPad->GetListOfPrimitives()->Remove(fImpl->border.get());
@@ -531,6 +543,10 @@ void PhotoPeakRootController::Poll() {
     it = fImpl->canvases.erase(it);
   }
   if(fImpl->canvases.empty()) {
+    if(stopIfIdle && fImpl->eventsConnected) {
+      TQObject::Disconnect("TCanvas", kCanvasEvent, this);
+      fImpl->eventsConnected = false;
+    }
     fImpl->timer.TurnOff();
     if(fImpl->guiConnected && gClient)
       gClient->Disconnect(kGuiEvent, this);
@@ -604,6 +620,8 @@ void PhotoPeakRootController::Activate(PhotoPeakSession* session) {
   if(fImpl->border && IsPhotoPeakPadAlive(fImpl->borderCanvas, fImpl->borderPad)) {
     fImpl->borderPad->GetListOfPrimitives()->Remove(fImpl->border.get());
     fImpl->borderPad->Modified();
+    if(fImpl->borderCanvas != session->Canvas())
+      fImpl->borderCanvas->Update();
   }
   fImpl->border.reset();
   fImpl->borderPad = session->Pad();
