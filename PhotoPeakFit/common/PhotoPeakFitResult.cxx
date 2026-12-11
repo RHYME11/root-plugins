@@ -2,7 +2,9 @@
 #include <PhotoPeakFit/PhotoPeakFitRequest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iomanip>
+#include <numeric>
 #include <sstream>
 
 namespace {
@@ -109,7 +111,14 @@ std::string PhotoPeakFitResult::Report(const std::string& title, const std::stri
   }
   const std::size_t reference = multiple ? 7 : kPhotoPeakPosition;
   const bool positionFixed = reference < fitParameters.size() && fitParameters[reference].fixed;
-  for(std::size_t index = 0; index < fittedPeaks.size(); ++index) {
+  std::vector<std::size_t> reportOrder(fittedPeaks.size());
+  std::iota(reportOrder.begin(), reportOrder.end(), std::size_t{0});
+  std::stable_sort(reportOrder.begin(), reportOrder.end(), [&](std::size_t left, std::size_t right) {
+    const double a = fittedPeaks[left].centroid;
+    const double b = fittedPeaks[right].centroid;
+    return a < b || (!std::isnan(a) && std::isnan(b));
+  });
+  for(const auto index : reportOrder) {
     const auto& peak = fittedPeaks[index];
     const auto id = index < request.peaks.size() && request.peaks[index].id ? request.peaks[index].id : index + 1;
     const std::size_t positionIndex = multiple ? 7 + 3 * index : kPhotoPeakPosition;

@@ -42,7 +42,7 @@ For a multi-peak fit, enabling **Relative FWHM** initializes each reference widt
 
 Click the spectrum and press `F9` to show ROOT’s crosshair across the entire canvas, including all pads on a divided canvas. Press `F9` again to hide it. This works in both **Browse** and **Pick peaks** modes.
 
-The fit report opens with **PhotoPeakFit result for "histogram title" (histogram name)**. The heading appears in bold green in **Results** and in the terminal.
+The fit report opens with **PhotoPeakFit result for "histogram title" (histogram name)**. The heading appears in bold green in **Results** and in the terminal. The **Peaks** section lists peaks by fitted centroid from lowest to highest. Each peak keeps its editor ID, so the printed peak numbers can appear out of sequence.
 
 ## Start MatrixGate in ROOT
 
