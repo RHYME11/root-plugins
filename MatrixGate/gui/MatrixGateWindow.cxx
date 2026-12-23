@@ -103,9 +103,12 @@ public:
   std::map<int, TGComboBox*> combos;
   std::map<int, TGCheckButton*> checks;
   std::map<int, TGTextButton*> buttons;
-  std::array<std::array<BackgroundConfig, 3>, 2> modelCache;
-  std::array<std::array<std::pair<double, double>, 3>, 2> modelViews{};
-  std::array<std::array<ErrorPolicy, 3>, 2> errorCache{};
+  struct ModelState {
+    BackgroundConfig background;
+    ErrorPolicy errors{};
+    std::pair<double, double> view{};
+  };
+  std::array<std::array<ModelState, 3>, 2> models;
   std::uint64_t editedId = 0;
   int boundsEditor = 0;
   bool editedBackground = false;
@@ -123,16 +126,19 @@ Window::Window(Session* session) : TGMainFrame(gClient->GetRoot(), 1320, 870), f
   fImpl->session = session;
   SetCleanup(kDeepCleanup);
   SetWindowName((std::string("MatrixGate - ") + session->Source()->GetName()).c_str());
-  for(int axis = 0; axis < 2; ++axis) for(int model = 0; model < 3; ++model)
-    fImpl->modelCache[axis][model].model = static_cast<SubtractionModel>(model);
   for(int axis = 0; axis < 2; ++axis) {
     const auto* grid = axis == 0 ? session->Source()->GetXaxis() : session->Source()->GetYaxis();
-    for(auto& view : fImpl->modelViews[axis]) view = {grid->GetXmin(), grid->GetXmax()};
+    for(int model = 0; model < 3; ++model) {
+      auto& state = fImpl->models[axis][model];
+      state.background.model = static_cast<SubtractionModel>(model);
+      state.view = {grid->GetXmin(), grid->GetXmax()};
+    }
   }
   const auto& initial = session->Configuration();
   const int axisIndex = initial.gateAxis == Axis::X ? 0 : 1;
-  fImpl->modelCache[axisIndex][static_cast<int>(initial.background.model)] = initial.background;
-  fImpl->errorCache[axisIndex][static_cast<int>(initial.background.model)] = initial.errors;
+  auto& state = fImpl->models[axisIndex][static_cast<int>(initial.background.model)];
+  state.background = initial.background;
+  state.errors = initial.errors;
   auto row = [&](TGCompositeFrame* parent) {
     auto* output = new TGHorizontalFrame(parent);
     parent->AddFrame(output, new TGLayoutHints(kLHintsExpandX, 4, 4, 2, 2));
@@ -300,8 +306,9 @@ void Window::CollectRows(bool all) {
 // ============== ForgetGate ==============
 // Purpose: Purge a deleted identity from inactive model caches. Inputs: Axis/kind/ID. Outputs: No resurrection on model switch.
 void Window::ForgetGate(Axis axis, bool background, std::uint64_t id) {
-  for(auto& config : fImpl->modelCache[axis == Axis::X ? 0 : 1]) {
-    if(!background) continue;
+  for(auto& state : fImpl->models[axis == Axis::X ? 0 : 1]) {
+    if(!background) break;
+    auto& config = state.background;
     auto& list = config.gates;
     list.erase(std::remove_if(list.begin(), list.end(), [&](const Gate& gate) { return gate.id == id; }), list.end());
     if(list.empty() && (config.selection == BackgroundTemplate::Manual || config.selection == BackgroundTemplate::ManualRelative))
@@ -411,13 +418,12 @@ bool Window::Submit(bool calculate) {
       const int axis = candidate.gateAxis == Axis::X ? 0 : 1;
       if(bg.model != previous.model) {
         auto saved = bg; saved.model = previous.model;
-        fImpl->modelCache[axis][static_cast<int>(previous.model)] = saved;
-        fImpl->errorCache[axis][static_cast<int>(previous.model)] = candidate.errors;
-        fImpl->modelViews[axis][static_cast<int>(previous.model)] = session->VisibleRange();
-        const int model = static_cast<int>(bg.model);
-        bg = fImpl->modelCache[axis][model];
-        candidate.errors = fImpl->errorCache[axis][model];
-        session->ConstrainGates(candidate, fImpl->modelViews[axis][model], session->VisibleRange());
+        auto& states = fImpl->models[axis];
+        states[static_cast<int>(previous.model)] = {saved, candidate.errors, session->VisibleRange()};
+        const auto& next = states[static_cast<int>(bg.model)];
+        bg = next.background;
+        candidate.errors = next.errors;
+        session->ConstrainGates(candidate, next.view, session->VisibleRange());
       } else if(bg.selection != previous.selection) {
         const bool wasRelative = previous.selection == BackgroundTemplate::ManualRelative;
         const bool isRelative = bg.selection == BackgroundTemplate::ManualRelative;
@@ -694,7 +700,7 @@ void Window::Refresh(bool discardEdits) {
     fImpl->gateRows->Layout(); fImpl->gateViewport->Layout();
     const auto* gate = session->SelectedGate();
     fImpl->editedId = gate ? gate->id : 0; fImpl->editedBackground = session->SelectedBackground();
-    const auto edges = session->GateEdges();
+    const auto& edges = session->GateEdges();
     const bool relative = session->SelectedBackground() && bg.selection == BackgroundTemplate::ManualRelative;
     for(const int id : {kName, kLow, kHigh, kCenter, kWidth}) fImpl->entries.at(id)->SetEnabled(gate != nullptr);
     fImpl->checks.at(kEnabled)->SetEnabled(gate != nullptr);

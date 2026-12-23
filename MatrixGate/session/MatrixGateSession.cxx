@@ -121,17 +121,17 @@ Session::Session(TH2* source, Config config, Result initial, bool openWindow)
     fConfig.background.model = SubtractionModel::Template;
     fConfig.background.selection = BackgroundTemplate::None;
   }
-  for(int axis = 0; axis < 2; ++axis) {
-    fAxisConfigs[axis].gateAxis = axis == 0 ? Axis::X : Axis::Y;
-    fAxisConfigs[axis].background.model = SubtractionModel::Template;
+  for(int index = 0; index < 2; ++index) {
+    auto& state = fAxes[index];
+    const auto* axis = index == 0 ? source->GetXaxis() : source->GetYaxis();
+    state.config.gateAxis = index == 0 ? Axis::X : Axis::Y;
+    state.config.background.model = SubtractionModel::Template;
+    state.view = {axis->GetXmin(), axis->GetXmax()};
+    state.edges = ReadEdges(*axis);
   }
   for(const auto* gates : {&fConfig.gates, &fConfig.background.gates})
     for(const auto& gate : *gates) fNextId = std::max(fNextId, gate.id + 1);
   if(!fConfig.gates.empty()) fSelectedId = fConfig.gates.front().id;
-  for(int index = 0; index < 2; ++index) {
-    const auto* axis = index == 0 ? source->GetXaxis() : source->GetYaxis();
-    fViews[index] = {axis->GetXmin(), axis->GetXmax()};
-  }
   fStatus = "Ready. Pick two edges or double-click a center on the total projection.";
   if(openWindow) {
     fWindow = std::make_unique<Window>(this);
@@ -177,9 +177,8 @@ const Gate* Session::SelectedGate() const { return const_cast<Session*>(this)->S
 
 // ============== GateEdges ==============
 // Purpose: Read the active source grid. Inputs: None. Outputs: Gate-axis edges.
-std::vector<double> Session::GateEdges() const {
-  if(!fSource) return {};
-  return ReadEdges(*(fConfig.gateAxis == Axis::X ? fSource->GetXaxis() : fSource->GetYaxis()));
+const std::vector<double>& Session::GateEdges() const {
+  return ActiveAxis().edges;
 }
 
 // ============== Anchor ==============
@@ -203,7 +202,7 @@ double Session::Anchor() const {
 // ============== VisibleRange ==============
 // Purpose: Read the remembered physical zoom. Inputs: None. Outputs: Visible low/high edges.
 std::pair<double, double> Session::VisibleRange() const {
-  return fViews[fConfig.gateAxis == Axis::X ? 0 : 1];
+  return ActiveAxis().view;
 }
 
 // ============== Anchors ==============
@@ -272,7 +271,7 @@ bool Session::SyncView(bool redraw) {
   const auto view = ReadView(fTotalDisplay.get());
   const auto* axis = fResult.total->GetXaxis();
   const std::pair<double, double> range{std::max(axis->GetXmin(), view.low), std::min(axis->GetXmax(), view.high)};
-  auto& previous = fViews[fConfig.gateAxis == Axis::X ? 0 : 1];
+  auto& previous = ActiveAxis().view;
   if(range == previous || range.first >= range.second) return false;
   const auto old = fConfig;
   ConstrainGates(fConfig, previous, range);
@@ -338,7 +337,7 @@ bool Session::Configure(const Config& config) {
   if(fClosed || !fSource) return false;
   try {
     if(config.gateAxis != fConfig.gateAxis) throw std::invalid_argument("Use the axis selector to change axes.");
-    const auto edges = GateEdges();
+    const auto& edges = GateEdges();
     for(const auto* gates : {&config.gates, &config.background.gates}) {
       std::set<std::uint64_t> ids;
       for(const auto& gate : *gates) {
@@ -394,6 +393,8 @@ bool Session::Recalculate(bool resetView, bool live) {
     } else Render(resetView);
     return false;
   }
+  if(!live || !fReuseProjection)
+    ActiveAxis().edges = ReadEdges(*result.total->GetXaxis());
   fResult = std::move(result);
   fCurrent = true;
   bool zero = !fResult.projections.empty() && fConfig.background.model == SubtractionModel::Template &&
@@ -453,7 +454,7 @@ void Session::Select(bool background, std::uint64_t id) {
 // Purpose: Add a stable signal/background window on the active grid. Inputs: Kind/optional center. Outputs: Selected gate.
 void Session::AddGate(bool background, double center, bool explicitCenter) {
   if(fClosed) return;
-  const auto edges = GateEdges();
+  const auto& edges = GateEdges();
   if(edges.size() < 2) return;
   SyncView();
   if(background && fConfig.background.model == SubtractionModel::RadWareStandard) {
@@ -505,7 +506,7 @@ void Session::DeleteSelected() {
   erase(fConfig);
   const auto range = VisibleRange();
   ConstrainGates(fConfig, range, range);
-  erase(fAxisConfigs[fConfig.gateAxis == Axis::X ? 0 : 1]);
+  erase(ActiveAxis().config);
   if(fWindow) fWindow->ForgetGate(fConfig.gateAxis, background, deleted);
   fSelectedId = gates.empty() ? 0 : gates.front().id;
   auto total = std::move(fResult.total);
@@ -522,7 +523,7 @@ void Session::DeleteSelected() {
 // Purpose: Snap pointer edits to source edges and expand typed ranges to full bins.
 // Inputs: Gate, physical offset and input mode. Outputs: Nonempty half-open bounds.
 void Session::SnapGate(Gate& gate, double anchor, bool nearest) const {
-  const auto edges = GateEdges();
+  const auto& edges = GateEdges();
   const double low = gate.low + anchor;
   const double high = gate.high + anchor;
   if(!(edges.front() <= low && low < high && high <= edges.back())) return;
@@ -532,7 +533,7 @@ void Session::SnapGate(Gate& gate, double anchor, bool nearest) const {
     auto left = low - *first < *(first + 1) - low ? first : first + 1;
     auto right = high - *(last - 1) < *last - high ? last - 1 : last;
     if(left >= right) {
-      const auto middle = std::upper_bound(edges.begin(), edges.end(), low + (high - low) / 2);
+      const auto middle = std::upper_bound(edges.begin(), edges.end() - 1, low + (high - low) / 2);
       left = middle - 1;
       right = middle;
     }
@@ -591,8 +592,8 @@ bool Session::SetBounds(double low, double high, bool preview) {
 void Session::SwitchAxis(Axis axis) {
   if(axis == fConfig.gateAxis || fClosed) return;
   if(fFits) fFits->Close();
-  fAxisConfigs[fConfig.gateAxis == Axis::X ? 0 : 1] = fConfig;
-  fConfig = fAxisConfigs[axis == Axis::X ? 0 : 1];
+  ActiveAxis().config = fConfig;
+  fConfig = fAxes[axis == Axis::X ? 0 : 1].config;
   fSelectedId = fConfig.gates.empty() ? 0 : fConfig.gates.front().id;
   fSelectedBackground = false;
   fResultIndex = 0;
@@ -751,7 +752,7 @@ TH1D* Session::Display(TCanvas* canvas) const {
 // ============== RebinFactor ==============
 // Purpose: Read independent per-axis display grouping. Inputs: Total/result selector. Outputs: Original-bin group size.
 int Session::RebinFactor(bool total) const {
-  return fRebinFactors[fConfig.gateAxis == Axis::X ? 0 : 1][total ? 0 : 1];
+  return ActiveAxis().rebin[total ? 0 : 1];
 }
 
 // ============== Pan ==============
@@ -788,7 +789,7 @@ void Session::Unzoom(TCanvas* canvas) {
 void Session::Rebin(TCanvas* canvas, bool undo) {
   auto* display = Display(canvas);
   if(fClosed || !CanvasAlive(canvas) || !display || fGesture) return;
-  auto& factor = fRebinFactors[fConfig.gateAxis == Axis::X ? 0 : 1][canvas == TotalCanvas() ? 0 : 1];
+  auto& factor = ActiveAxis().rebin[canvas == TotalCanvas() ? 0 : 1];
   if(undo) { if(factor == 1) return; factor /= 2; }
   else { if(display->GetNbinsX() < 2) return; factor *= 2; }
   if(fFits && canvas == ResultCanvas()) fFits->InvalidateGated("Result display binning changed.");

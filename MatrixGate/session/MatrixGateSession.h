@@ -59,7 +59,7 @@ public:
   Gate* SelectedGate();
   const Gate* SelectedGate() const;
   double Anchor() const;
-  std::vector<double> GateEdges() const;
+  const std::vector<double>& GateEdges() const;
   std::pair<double, double> VisibleRange() const;
   std::pair<double, double> GateLimits(bool background) const;
   bool SyncView(bool redraw = true);
@@ -129,9 +129,17 @@ private:
   std::vector<double> Anchors(const Config& config) const;
   TH2* fSource = nullptr;
   Config fConfig;
-  std::array<Config, 2> fAxisConfigs;
-  std::array<std::pair<double, double>, 2> fViews{};
-  std::array<std::array<int, 2>, 2> fRebinFactors{{{{1, 1}}, {{1, 1}}}};
+  struct AxisState {
+    Config config;
+    std::pair<double, double> view{};
+    std::array<int, 2> rebin{1, 1};
+    std::vector<double> edges;
+  };
+  std::array<AxisState, 2> fAxes;
+  // ============== ActiveAxis ==============
+  // Purpose: Select view state. Inputs: Current config. Outputs: State for the active gate axis.
+  AxisState& ActiveAxis() { return fAxes[fConfig.gateAxis == Axis::X ? 0 : 1]; }
+  const AxisState& ActiveAxis() const { return fAxes[fConfig.gateAxis == Axis::X ? 0 : 1]; }
   std::pair<double, double> fObservedResultRange{0.0, 0.0};
   std::pair<double, double> fAutoResultY{0.0, 0.0};
   std::pair<double, double> fManualResultYRange{0.0, 1.0};
