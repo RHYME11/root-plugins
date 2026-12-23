@@ -18,6 +18,14 @@
 namespace MatrixGate::Detail {
 namespace {
 
+// ============== BridgeSymbol ==============
+// Purpose: Look up an optional bridge entry point. Inputs: Suffix and signature. Outputs: Function or null.
+template<class Signature>
+Signature BridgeSymbol(const char* suffix) {
+  const auto name = std::string("PhotoPeakFitBridge") + suffix;
+  return reinterpret_cast<Signature>(gSystem->DynFindSymbol(nullptr, name.c_str()));
+}
+
 // ============== BridgeAnchor ==============
 // Purpose: Locate this library for optional sibling loading. Inputs: None. Outputs: In-library symbol address.
 void BridgeAnchor() {}
@@ -49,12 +57,11 @@ bool Same(const TH1D& a, const TH1D& b) {
 } // namespace
 
 struct PhotoPeakBridge::Api {
-  int (*version)() = nullptr;
-  bool (*start)(TH1*, TVirtualPad*) = nullptr;
-  bool (*stop)(TVirtualPad*) = nullptr;
-  bool (*refresh)(TH1*, const TH1*, TVirtualPad*) = nullptr;
-  bool (*invalidate)(TVirtualPad*, const char*) = nullptr;
-  const char* (*error)() = nullptr;
+  bool (*start)(TH1*, TVirtualPad*) = BridgeSymbol<decltype(start)>("Start");
+  bool (*stop)(TVirtualPad*) = BridgeSymbol<decltype(stop)>("Stop");
+  bool (*refresh)(TH1*, const TH1*, TVirtualPad*) = BridgeSymbol<decltype(refresh)>("Refresh");
+  bool (*invalidate)(TVirtualPad*, const char*) = BridgeSymbol<decltype(invalidate)>("Invalidate");
+  const char* (*error)() = BridgeSymbol<decltype(error)>("LastError");
 };
 
 struct PhotoPeakBridge::Context {
@@ -81,7 +88,7 @@ PhotoPeakBridge::~PhotoPeakBridge() {
 // Inputs: Error output. Outputs: Lazy-loaded native fitter or actionable diagnostic.
 bool PhotoPeakBridge::Load(std::string& error) {
   if(fApi) return true;
-  auto version = reinterpret_cast<int(*)()>(gSystem->DynFindSymbol(nullptr, "PhotoPeakFitBridgeVersion"));
+  auto version = BridgeSymbol<int(*)()>("Version");
   if(!version) {
 #if !defined(_WIN32)
     Dl_info location{};
@@ -93,23 +100,18 @@ bool PhotoPeakBridge::Load(std::string& error) {
       }
     }
 #endif
-    version = reinterpret_cast<int(*)()>(gSystem->DynFindSymbol(nullptr, "PhotoPeakFitBridgeVersion"));
+    version = BridgeSymbol<int(*)()>("Version");
     if(!version) {
       std::unique_ptr<char[]> path(gSystem->DynamicPathName("libPhotoPeakFit", true));
       if(path) gSystem->Load(path.get());
-      version = reinterpret_cast<int(*)()>(gSystem->DynFindSymbol(nullptr, "PhotoPeakFitBridgeVersion"));
+      version = BridgeSymbol<int(*)()>("Version");
     }
   }
   if(!version || version() != 1) {
     error = "PhotoPeakFit snapshot bridge is unavailable. Build PhotoPeakFit beside MatrixGate, then restart ROOT (or load its matching library).";
     return false;
   }
-  auto api = std::make_unique<Api>(); api->version = version;
-  api->start = reinterpret_cast<decltype(api->start)>(gSystem->DynFindSymbol(nullptr, "PhotoPeakFitBridgeStart"));
-  api->stop = reinterpret_cast<decltype(api->stop)>(gSystem->DynFindSymbol(nullptr, "PhotoPeakFitBridgeStop"));
-  api->refresh = reinterpret_cast<decltype(api->refresh)>(gSystem->DynFindSymbol(nullptr, "PhotoPeakFitBridgeRefresh"));
-  api->invalidate = reinterpret_cast<decltype(api->invalidate)>(gSystem->DynFindSymbol(nullptr, "PhotoPeakFitBridgeInvalidate"));
-  api->error = reinterpret_cast<decltype(api->error)>(gSystem->DynFindSymbol(nullptr, "PhotoPeakFitBridgeLastError"));
+  auto api = std::make_unique<Api>();
   if(!api->start || !api->stop || !api->refresh || !api->invalidate || !api->error) {
     error = "PhotoPeakFit bridge symbols are incomplete; restart ROOT with matching rebuilt libraries."; return false;
   }
