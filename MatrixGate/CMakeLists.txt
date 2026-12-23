@@ -13,6 +13,8 @@ add_library(MatrixGate SHARED
   common/MatrixGateProjection.cxx
   common/MatrixGateResult.cxx
   session/MatrixGateSession.cxx
+  session/MatrixGateGates.cxx
+  session/MatrixGatePlot.cxx
   gui/MatrixGateWindow.cxx
   connectors/photopeakfit/MatrixGatePhotoPeakBridge.cxx
   root/MatrixGateRoot.cxx

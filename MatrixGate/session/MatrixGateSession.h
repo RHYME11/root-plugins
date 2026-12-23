@@ -106,6 +106,7 @@ public:
 
 private:
   friend class Window;
+  static constexpr unsigned int kGateMarker = 0x4d470001;
   struct Marker {
     std::unique_ptr<TLine> line;
     std::uint64_t id = 0;
