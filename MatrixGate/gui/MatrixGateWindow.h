@@ -13,7 +13,7 @@ namespace MatrixGate::Detail {
 class Session;
 
 enum WidgetId {
-  kUpdate = 100, kExit, kAuto, kAxis, kCombination, kResult, kPick, kBrowse,
+  kUpdate = 100, kExit, kAxis = 103, kCombination, kResult, kPick, kBrowse,
   kRaw, kSubtracted, kNet, kAddSignal, kAddBackground, kDelete, kGateList,
   kEnabled, kLow, kHigh, kCenter, kWidth, kSlider, kName,
   kModel, kTemplate, kFractionMethod, kFraction, kUncertainty, kErrors,

@@ -74,7 +74,7 @@ Click **Extract histogram (x)** beside **Fit layer**, or give the source plot ke
 | MatrixGate total projection (left) | The total projection |
 | MatrixGate **Gated result** (right) | The **Raw**, **Scaled BG** or **Net** spectrum selected in **Fit layer**, even when that layer is hidden |
 
-MatrixGate uses the displayed result. Click **Update** before extracting if you want to include pending gate edits.
+Drag a signal or background gate on the total projection or its slider to update the gated result while the mouse is down. Release to recompute from the full matrix. Enter or leave a numeric field to apply edits. Use **Refresh** (or `MatrixGate::Update(matrix)`) to reread a matrix modified in ROOT. Extraction copies the displayed result, including the last valid result if an edit failed.
 
 Both plugins take the first available name in the sequence `extracted_hist`, `extracted_hist1`, `extracted_hist2`, and so on. The window title shows the assigned histogram name. Canvases follow the same rule with `extracted_canvas`. Generated object names use ASCII letters, digits, and underscores.
 

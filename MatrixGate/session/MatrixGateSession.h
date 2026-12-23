@@ -36,7 +36,6 @@ public:
   void Select(bool background, std::uint64_t id);
   bool SetBounds(double low, double high, bool preview = false);
   void SwitchAxis(Axis axis);
-  void SetAuto(bool enabled);
   void SetBrowse(bool browse);
   void SetView(bool raw, bool background, bool net);
   void SetResultIndex(std::size_t index);
@@ -84,9 +83,6 @@ public:
   // ============== Current ==============
   // Purpose: Read snapshot validity for current settings. Inputs: None. Outputs: Borrowed state/value.
   bool Current() const { return fCurrent; }
-  // ============== Auto ==============
-  // Purpose: Read the automatic update flag. Inputs: None. Outputs: Borrowed state/value.
-  bool Auto() const { return fAuto; }
   // ============== Browse ==============
   // Purpose: Read the native browsing mode. Inputs: None. Outputs: Borrowed state/value.
   bool Browse() const { return fBrowse; }
@@ -122,6 +118,9 @@ private:
   void SnapGate(Gate& gate, double anchor, bool nearest) const;
   double MarkerEdge(const Gate& gate, double anchor, bool upper) const;
   void Changed();
+  bool Recalculate(bool resetView, bool live);
+  void RenderResult(bool resetView);
+  void UpdateDrag();
   void ClearDrawings();
   void DrawMarkers();
   void RepaintStatus();
@@ -149,11 +148,12 @@ private:
   bool fSelectedBackground = false;
   bool fClosed = false;
   bool fCurrent = true;
-  bool fAuto = true;
+  bool fDragChanged = false;
+  bool fReuseProjection = false;
   bool fBrowse = false;
   bool fGesture = false;
   bool fPending = false;
-  unsigned long long fDue = 0;
+  unsigned long long fNextFrame = 0;
   bool fShowRaw = false;
   bool fShowBackground = false;
   bool fShowNet = true;

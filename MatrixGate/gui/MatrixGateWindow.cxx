@@ -207,7 +207,7 @@ Window::Window(Session* session) : TGMainFrame(gClient->GetRoot(), 1320, 870), f
   combo(toolbar, "Gate axis", kAxis, {{0, "X -> Y"}, {1, "Y -> X"}}, 95);
   combo(toolbar, "Gates", kCombination, {{0, "Separate"}, {1, "Sum"}, {2, "Union"}}, 100);
   button(toolbar, "Pick range", kPick); button(toolbar, "Browse", kBrowse);
-  button(toolbar, "Update", kUpdate); check(toolbar, "Auto Update", kAuto);
+  button(toolbar, "Refresh", kUpdate);
   check(toolbar, "Raw", kRaw); check(toolbar, "Scaled BG", kSubtracted); check(toolbar, "Net", kNet);
   fImpl->checks.at(kNet)->SetOn(true, false);
   button(toolbar, "Close", kExit);
@@ -482,7 +482,7 @@ Bool_t Window::ProcessMessage(Long_t message, Long_t first, Long_t second) {
     }
     if(action == kTE_ENTER) {
       if(!fImpl->dirty) return kTRUE;
-      if(Submit(false) && session->Auto()) session->Refresh();
+      if(Submit(false)) session->Refresh();
     }
     return kTRUE;
   }
@@ -505,7 +505,7 @@ Bool_t Window::ProcessMessage(Long_t message, Long_t first, Long_t second) {
         const double shift = relative ? session->Anchor() : 0.0;
         session->SetBounds(row.slider->GetMinPositionD() - shift, row.slider->GetMaxPositionD() - shift, true);
       }
-      if(action == kSL_RELEASE && !fImpl->sliderBlocked) { session->SetGesture(false); session->Render(); }
+      if(action == kSL_RELEASE && !fImpl->sliderBlocked) { session->SetGesture(false); }
       return kTRUE;
     }
     const bool enabled = row.enabled->IsOn();
@@ -522,7 +522,7 @@ Bool_t Window::ProcessMessage(Long_t message, Long_t first, Long_t second) {
         auto config = session->Configuration();
         auto& list = row.background ? config.background.gates : config.gates;
         for(auto& gate : list) if(gate.id == row.id) gate.enabled = enabled;
-        if(session->Configure(config) && session->Auto()) session->Refresh();
+        if(session->Configure(config)) session->Refresh();
       }
     }
     return kTRUE;
@@ -539,7 +539,6 @@ Bool_t Window::ProcessMessage(Long_t message, Long_t first, Long_t second) {
   if(first == kFitLayer) return kTRUE;
   if(first == kExit) { CloseWindow(); return kTRUE; }
   if(first == kUpdate) { Submit(true); return kTRUE; }
-  if(first == kAuto) { session->SetAuto(fImpl->checks.at(kAuto)->IsOn()); return kTRUE; }
   if(first == kBrowse || first == kPick) { session->SetBrowse(first == kBrowse); return kTRUE; }
   if(first == kRaw || first == kSubtracted || first == kNet) {
     if(!fImpl->checks.at(kRaw)->IsOn() && !fImpl->checks.at(kSubtracted)->IsOn() && !fImpl->checks.at(kNet)->IsOn())
@@ -565,7 +564,7 @@ Bool_t Window::ProcessMessage(Long_t message, Long_t first, Long_t second) {
   }
   fImpl->dirty = true;
   session->DraftChanged();
-  if(Submit(false) && session->Auto()) session->Refresh();
+  if(Submit(false)) session->Refresh();
   return kTRUE;
 }
 
@@ -600,7 +599,6 @@ void Window::Refresh(bool discardEdits) {
   if(discardEdits) { fImpl->dirty = false; fImpl->boundsEditor = 0; }
   fImpl->refreshing = true;
   fImpl->status->SetText(session->Status().c_str());
-  fImpl->checks.at(kAuto)->SetOn(session->Auto(), false);
   fImpl->buttons.at(kPick)->SetState(session->Browse() ? kButtonUp : kButtonDown, false);
   fImpl->buttons.at(kBrowse)->SetState(session->Browse() ? kButtonDown : kButtonUp, false);
   RefreshActive();

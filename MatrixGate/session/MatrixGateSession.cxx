@@ -290,8 +290,8 @@ void Session::ConstrainGates(Config& config, std::pair<double, double> oldRange,
 bool Session::SyncView(bool redraw) {
   if(fClosed || fGesture || !fTotalDisplay || fResult.config.gateAxis != fConfig.gateAxis) return false;
   const auto view = ReadView(fTotalDisplay.get());
-  const auto edges = GateEdges();
-  const std::pair<double, double> range{std::max(edges.front(), view.low), std::min(edges.back(), view.high)};
+  const auto* axis = fResult.total->GetXaxis();
+  const std::pair<double, double> range{std::max(axis->GetXmin(), view.low), std::min(axis->GetXmax(), view.high)};
   auto& previous = fViews[fConfig.gateAxis == Axis::X ? 0 : 1];
   if(range == previous || range.first >= range.second) return false;
   const auto old = fConfig;
@@ -333,16 +333,23 @@ void Session::SetStatus(const std::string& status) {
 void Session::Changed() {
   if(fFits) fFits->InvalidateGated("Gate or background settings changed.");
   fCurrent = false;
-  fPending = fAuto;
-  fDue = static_cast<unsigned long long>(gSystem->Now()) + 250;
-  SetStatus("Input changed. Last successful result is OUT OF DATE; choose Update.");
+  fPending = true;
+  if(fGesture) {
+    fDragChanged = true;
+    return;
+  }
+  SetStatus("Input changed. Last successful result is OUT OF DATE.");
   RepaintStatus();
 }
 
 // ============== DraftChanged ==============
 // Purpose: Protect incomplete GUI edits from being mistaken for a current result.
 // Inputs: Draft notification. Outputs: Stale result and optional deferred commit.
-void Session::DraftChanged() { if(!fClosed) Changed(); }
+void Session::DraftChanged() {
+  if(fClosed) return;
+  Changed();
+  fPending = false; // Text is committed by Enter or focus loss.
+}
 
 // ============== Configure ==============
 // Purpose: Commit syntactically valid state while preserving the last successful result.
@@ -373,6 +380,7 @@ bool Session::Configure(const Config& config) {
       throw std::invalid_argument("Manual fraction requires 0 <= f <= 1.");
     if(fFits && (config.flow.resultUnderflow != fConfig.flow.resultUnderflow || config.flow.resultOverflow != fConfig.flow.resultOverflow))
       fFits->InvalidateAll("Projection flow-bin settings changed.");
+    fReuseProjection = false;
     fConfig = config;
     Changed();
     return true;
@@ -385,15 +393,25 @@ bool Session::Configure(const Config& config) {
 // ============== Refresh ==============
 // Purpose: Recompute atomically, retaining stale data on failure. Inputs: Live source/settings. Outputs: Calculation status.
 bool Session::Refresh(bool resetView) {
+  if(fGesture) return false;
+  return Recalculate(resetView, false);
+}
+
+// ============== Recalculate ==============
+// Purpose: Publish only complete results. Inputs: Reset and drag flags. Outputs: Updated plots or a stale snapshot.
+bool Session::Recalculate(bool resetView, bool live) {
   if(fClosed || !fSource) return false;
-  if(!resetView) SyncView(false);
+  if(!live && !resetView) SyncView(false);
   fPending = false;
-  auto result = Compute(*fSource, fConfig);
+  auto result = ComputeProjection(*fSource, fConfig, live && fReuseProjection ? &fResult : nullptr);
   if(!result.success) {
     fCurrent = false;
     SetStatus("OUT OF DATE: " + result.message);
     RepaintStatus();
-    if(resetView) Render(true);
+    if(live && Alive(ResultCanvas())) {
+      ResultCanvas()->Modified();
+      ResultCanvas()->Update();
+    } else Render(resetView);
     return false;
   }
   fResult = std::move(result);
@@ -402,14 +420,17 @@ bool Session::Refresh(bool resetView) {
     fConfig.background.selection != BackgroundTemplate::None;
   for(const auto& projection : fResult.projections)
     for(const auto& component : projection.components) zero = zero && component.alpha == 0.0;
-  SetStatus(zero ? "CURRENT: Background scale is zero; Scaled BG = 0, Net = Raw. Check Fraction / Manual f." :
-    "CURRENT: Result matches the current settings. " + fResult.message);
-  Render(resetView);
+  fStatus = zero ? "CURRENT: Background scale is zero; Scaled BG = 0, Net = Raw. Check Fraction / Manual f." :
+    "CURRENT: Result matches the current settings. " + fResult.message;
+  if(live) {
+    fReuseProjection = true;
+    RenderResult(false);
+  } else Render(resetView);
   return true;
 }
 
 // ============== Tick ==============
-// Purpose: Run calculations only after a completed gesture or edit pause.
+// Purpose: Flush pending edits and the last coalesced drag frame.
 // Inputs: Main-thread timer tick. Outputs: Safe update or closed invalid canvas session.
 void Session::Tick() {
   if(fClosed) return;
@@ -417,11 +438,8 @@ void Session::Tick() {
   if(fWindow) fWindow->CollectRows();
   SyncView();
   SyncResultView();
-  if(fPending && !fGesture && static_cast<unsigned long long>(gSystem->Now()) >= fDue) {
-    fPending = false;
-    if(fWindow) fWindow->Submit(true);
-    else Refresh();
-  }
+  if(fGesture) UpdateDrag();
+  else if(fPending && (!fWindow || !fWindow->Dirty())) Refresh();
 }
 
 // ============== Close ==============
@@ -518,7 +536,6 @@ void Session::DeleteSelected() {
   Changed();
   if(fWindow) fWindow->Refresh(true);
   Refresh();
-  Render();
 }
 
 // ============== SnapGate ==============
@@ -579,8 +596,12 @@ bool Session::SetBounds(double low, double high, bool preview) {
   const auto range = VisibleRange();
   ConstrainGates(fConfig, range, range);
   Changed();
-  if(fWindow) fWindow->Refresh(true);
-  if(preview) Preview(); else Render();
+  if(preview) {
+    Preview();
+    UpdateDrag();
+  } else if(fWindow) {
+    Refresh();
+  }
   return true;
 }
 
@@ -601,15 +622,6 @@ void Session::SwitchAxis(Axis axis) {
   if(fWindow) fWindow->Refresh(true);
 }
 
-// ============== SetAuto ==============
-// Purpose: Control deferred recomputation. Inputs: Enabled flag. Outputs: Updated scheduler.
-void Session::SetAuto(bool enabled) {
-  fAuto = enabled;
-  fPending = enabled && !fCurrent;
-  fDue = static_cast<unsigned long long>(gSystem->Now()) + 250;
-  if(fWindow) fWindow->Refresh();
-}
-
 // ============== SetBrowse ==============
 // Purpose: Pause custom picking while keeping native ROOT input active.
 // Inputs: Browse flag. Outputs: Cleared gesture and active tool.
@@ -617,7 +629,7 @@ void Session::SetBrowse(bool browse) {
   fBrowse = browse;
   fFirstBound = false;
   fDragging = -1;
-  fGesture = false;
+  SetGesture(false);
   SetStatus(browse ? "Browse: native ROOT canvas interaction." : "Pick range: click two edges; drag a boundary; double-click a center.");
 }
 
@@ -632,9 +644,39 @@ void Session::SetView(bool raw, bool background, bool net) {
 // Purpose: Browse Separate results without invalidating the calculation. Inputs: Index. Outputs: Selected spectrum.
 void Session::SetResultIndex(std::size_t index) { fResultIndex = index; Render(); }
 
+// ============== UpdateDrag ==============
+// Purpose: Coalesce motion without postponing updates until release.
+// Inputs: Latest gate bounds. Outputs: At most one new right-hand plot per 40 ms.
+void Session::UpdateDrag() {
+  if(!fPending || !fGesture || !fWindow) return;
+  const auto now = static_cast<unsigned long long>(gSystem->Now());
+  if(now < fNextFrame) return;
+  fNextFrame = now + 40;
+  Recalculate(false, true);
+}
+
 // ============== SetGesture ==============
-// Purpose: Suspend updates while native widgets hold a drag. Inputs: Active flag. Outputs: Gesture guard.
-void Session::SetGesture(bool active) { fGesture = active; if(!active) fDue = static_cast<unsigned long long>(gSystem->Now()) + 150; }
+// Purpose: Keep the picked object alive until release. Inputs: Drag state. Outputs: Final full validation.
+void Session::SetGesture(bool active) {
+  if(fGesture == active) return;
+  fGesture = active;
+  if(active) {
+    fNextFrame = 0;
+    fDragChanged = false;
+    fReuseProjection = fCurrent && fResult.success;
+    if(!fSelectedBackground && fConfig.combination == Combination::Separate) {
+      std::size_t index = 0;
+      for(const auto& gate : fConfig.gates) if(gate.enabled) {
+        if(gate.id == fSelectedId) { fResultIndex = index; break; }
+        ++index;
+      }
+    }
+  } else {
+    fReuseProjection = false;
+    if(fDragChanged) Refresh();
+    else Render();
+  }
+}
 
 // ============== Activate ==============
 // Purpose: Select and focus a canvas after a left click or explicit toolbar choice. Inputs: Canvas. Outputs: Red frame and key target.
@@ -689,7 +731,7 @@ bool Session::OpenPhotoPeak(int layer) {
   if(fClosed || fGesture || !fWindow || !fWindow->Submit(false)) return false;
   if(!fCurrent && !Refresh()) return false;
   if(fResult.config.gateAxis != fConfig.gateAxis || !fResult.total) {
-    SetStatus("Update this axis before opening PhotoPeakFit."); return false;
+    SetStatus("Refresh this axis before opening PhotoPeakFit."); return false;
   }
   if(!fFits) fFits = std::make_unique<PhotoPeakBridge>();
   std::ostringstream key, title;
@@ -826,16 +868,17 @@ void Session::ClearDrawings() {
 // Purpose: Draw snapshots through isolated copies and preserve native zoom.
 // Inputs: Optional view reset. Outputs: Updated result and gate canvases.
 void Session::Render(bool resetView) {
-  if(fClosed || !Alive(TotalCanvas()) || !Alive(ResultCanvas())) return;
+  if(fClosed || fGesture || !Alive(TotalCanvas()) || !Alive(ResultCanvas())) return;
   if(!resetView) { SyncView(false); SyncResultView(); }
   else fManualResultY = false;
   const auto range = VisibleRange();
   const View gateView{true, range.first, range.second};
   const std::pair<double, double> gateY = !resetView && fTotalDisplay ?
     std::make_pair(fTotalDisplay->GetMinimumStored(), fTotalDisplay->GetMaximumStored()) : std::make_pair(-1111.0, -1111.0);
-  View resultView;
-  if(!resetView) for(const auto& display : fDisplays) if(display) { resultView = ReadView(display.get()); break; }
-  ClearDrawings();
+  TotalCanvas()->Clear();
+  fRightStatus.reset();
+  fMarkers.clear();
+  fEstimateDisplay.reset();
   TVirtualPad::TContext context(TotalCanvas());
   if(!fResult.total) return;
   fTotalDisplay = Copy(*fResult.total, RebinFactor(true));
@@ -850,7 +893,21 @@ void Session::Render(bool resetView) {
   }
   DrawMarkers();
   TotalCanvas()->Modified(); TotalCanvas()->Update();
-  ResultCanvas()->cd();
+  if(fFits) fFits->CheckTotal(*fTotalDisplay);
+  RenderResult(resetView);
+}
+
+// ============== RenderResult ==============
+// Purpose: Replace only the right-hand plot during native drags.
+// Inputs: Zoom reset flag. Outputs: Synchronized visible layers and report.
+void Session::RenderResult(bool resetView) {
+  if(!Alive(ResultCanvas()) || !Alive(TotalCanvas())) return;
+  TVirtualPad::TContext context(ResultCanvas());
+  const View resultView = resetView ? View{} : ReadView(Display(ResultCanvas()));
+  ResultCanvas()->Clear();
+  fLeftStatus.reset();
+  fLegend.reset();
+  for(auto& layer : fDisplays) layer.reset();
   if(!fResult.projections.empty()) {
     fResultIndex = std::min(fResultIndex, fResult.projections.size() - 1);
     const auto& result = fResult.projections[fResultIndex];
@@ -880,7 +937,6 @@ void Session::Render(bool resetView) {
   } else {
     ResultCanvas()->DrawFrame(0, 0, 1, 1, "No signal gate;Result axis;Counts");
   }
-  if(fFits) fFits->CheckTotal(*fTotalDisplay);
   RepaintStatus();
   ResultCanvas()->Modified(); ResultCanvas()->Update();
   if(fWindow) fWindow->Refresh();
@@ -1049,7 +1105,7 @@ void Session::CanvasEvent(TCanvas* canvas, int event, int px, int py, TObject* s
   } else if(event == kButton1Up) {
     if(fIgnoreUp) { fIgnoreUp = false; fClick = false; return; }
     if(fDragging >= 0) {
-      fDragging = -1; fClick = false; SetGesture(false); Render(); return;
+      fDragging = -1; fClick = false; SetGesture(false); return;
     }
     if(fClick && inPlot && std::abs(px - fDownX) <= 4 && std::abs(py - fDownY) <= 4) {
       if(!fFirstBound) { fFirstX = x; fFirstBound = true; SetStatus("First edge selected. Click the second edge."); }
