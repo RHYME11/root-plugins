@@ -34,7 +34,6 @@
 
 namespace {
 
-constexpr UInt_t kPhotoPeakMarkerObject = 0x50500001;
 constexpr const char* kController = "PhotoPeakRootController";
 constexpr const char* kCanvasEvent = "ProcessedEvent(Int_t,Int_t,Int_t,TObject*)";
 constexpr const char* kGuiEvent = "ProcessedEvent(Event_t*,Window_t)";
@@ -179,16 +178,10 @@ bool PhotoPeakRootController::Start(TH1* histogram, TVirtualPad* pad) {
     fImpl->error = "this plot is managed by its plugin; open a separate spectrum for fitting";
     return false;
   }
-  TH1* target = histogram;
-  if(!target && fImpl->Find(pad)) target = fImpl->Find(pad)->Histogram();
-  if(!target) {
-    TIter next(pad->GetListOfPrimitives());
-    while(auto* object = next()) {
-      auto* candidate = dynamic_cast<TH1*>(object);
-      if(candidate && candidate->GetDimension() == 1 && std::string(candidate->GetName()).find("PhotoPeakBackground_") != 0) { target = candidate; break; }
-    }
+  if(!histogram) {
+    if(auto* remembered = fImpl->Find(pad)) histogram = remembered->Histogram();
   }
-  target = ResolvePhotoPeakTarget(pad, canvas->GetSelected(), target, fImpl->error);
+  auto* target = ResolvePhotoPeakTarget(pad, histogram, fImpl->error);
   if(!target) return false;
   if(auto* existing = fImpl->Find(pad, target)) { Activate(existing); return true; }
   for(const auto& existing : fImpl->sessions) {
@@ -616,13 +609,8 @@ void PhotoPeakRootController::Activate(PhotoPeakSession* session) {
 bool PhotoPeakRootController::SelectLayer(int index) {
   if(!fImpl->active || fImpl->active->IsClosed()) return false;
   auto* pad = fImpl->active->Pad();
-  int layer = 0;
-  TIter next(pad->GetListOfPrimitives());
-  while(auto* object = next()) {
-    auto* histogram = dynamic_cast<TH1*>(object);
-    if(histogram && histogram->GetDimension() == 1 && std::string(histogram->GetName()).find("PhotoPeakBackground_") != 0 && ++layer == index) return Start(histogram, pad);
-  }
-  return false;
+  const auto layers = PhotoPeakLayers(pad);
+  return index > 0 && static_cast<std::size_t>(index) <= layers.size() && Start(layers[index - 1], pad);
 }
 
 // ============== PhotoPeakRootController::CopyPrevious ==============

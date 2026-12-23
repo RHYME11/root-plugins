@@ -46,38 +46,32 @@ bool IsPhotoPeakTargetDrawn(TVirtualPad* pad, TH1* histogram) {
     pad->GetListOfPrimitives()->FindObject(histogram) == histogram;
 }
 
+// ============== PhotoPeakLayers ==============
+// Purpose: Enumerate selectable layers. Inputs: Live pad. Outputs: Spectra in drawing order.
+std::vector<TH1*> PhotoPeakLayers(TVirtualPad* pad) {
+  std::vector<TH1*> layers;
+  if(!pad || !pad->GetListOfPrimitives()) return layers;
+  TIter next(pad->GetListOfPrimitives());
+  while(auto* object = next()) {
+    auto* histogram = dynamic_cast<TH1*>(object);
+    if(histogram && histogram->GetDimension() == 1 &&
+       std::string(histogram->GetName()).rfind("PhotoPeakBackground_", 0) != 0)
+      layers.push_back(histogram);
+  }
+  return layers;
+}
+
 // ============== ResolvePhotoPeakTarget ==============
-// Purpose: Select an explicit, selected, or sole drawn one-dimensional histogram.
-// Inputs: Live pad, selection, optional explicit target, and error output.
-// Outputs: Valid target or null with an actionable diagnostic.
-TH1* ResolvePhotoPeakTarget(TVirtualPad* pad, TObject* selected,
-  TH1* explicitTarget, std::string& error) {
+// Purpose: Prefer the explicit or remembered target. Inputs: Pad and request. Outputs: Valid target or error.
+TH1* ResolvePhotoPeakTarget(TVirtualPad* pad, TH1* explicitTarget, std::string& error) {
   if(explicitTarget) {
-    if(IsPhotoPeakTargetDrawn(pad, explicitTarget) &&
-       explicitTarget->GetDimension() == 1)
+    if(IsPhotoPeakTargetDrawn(pad, explicitTarget) && explicitTarget->GetDimension() == 1)
       return explicitTarget;
     error = "the requested target must be a one-dimensional histogram drawn in the pad";
     return nullptr;
   }
-  auto* selectedHistogram = dynamic_cast<TH1*>(selected);
-  if(IsPhotoPeakTargetDrawn(pad, selectedHistogram) &&
-     selectedHistogram->GetDimension() == 1)
-    return selectedHistogram;
-  TH1* target = nullptr;
-  if(pad && pad->GetListOfPrimitives()) {
-    TIter next(pad->GetListOfPrimitives());
-    while(TObject* object = next()) {
-      auto* histogram = dynamic_cast<TH1*>(object);
-      if(!histogram || histogram->GetDimension() != 1)
-        continue;
-      if(target) {
-        error = "multiple histograms are drawn; select one or pass it to Start(histogram, pad)";
-        return nullptr;
-      }
-      target = histogram;
-    }
-  }
-  if(!target)
-    error = "draw a one-dimensional histogram in the pad first";
-  return target;
+  const auto layers = PhotoPeakLayers(pad);
+  if(!layers.empty()) return layers.front();
+  error = "draw a one-dimensional histogram in the pad first";
+  return nullptr;
 }

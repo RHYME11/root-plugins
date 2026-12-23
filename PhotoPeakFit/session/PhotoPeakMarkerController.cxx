@@ -1,4 +1,5 @@
 #include "PhotoPeakMarkerController.h"
+#include "PhotoPeakTarget.h"
 
 #include <array>
 #include <map>
@@ -13,7 +14,6 @@
 #include <PhotoPeakFit/PhotoPeakSessionState.h>
 
 namespace {
-constexpr UInt_t kPhotoPeakMarkerObject = 0x50500001;
 
 class FitRangeLine : public RootPluginDetail::VerticalLine {
 public:

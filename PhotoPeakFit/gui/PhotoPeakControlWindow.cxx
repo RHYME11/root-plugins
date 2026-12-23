@@ -30,6 +30,7 @@
 #include <PhotoPeakFit/PhotoPeakSession.h>
 
 #include "PhotoPeakParameterRow.h"
+#include "PhotoPeakTarget.h"
 #include <RootPlugins/detail/NumberEntry.h>
 #include "PhotoPeakResultView.h"
 
@@ -641,10 +642,7 @@ void PhotoPeakControlWindow::Refresh(bool discardEdits) {
   const auto& request = state.request;
   fImpl->layer->RemoveEntries(0, 1000000);
   int layerIndex = 0;
-  TIter nextLayer(fImpl->session->Pad()->GetListOfPrimitives());
-  while(auto* object = nextLayer()) {
-    auto* histogram = dynamic_cast<TH1*>(object);
-    if(!histogram || histogram->GetDimension() != 1 || std::string(histogram->GetName()).find("PhotoPeakBackground_") == 0) continue;
+  for(auto* histogram : PhotoPeakLayers(fImpl->session->Pad())) {
     ++layerIndex;
     fImpl->layer->AddEntry(TString::Format("%d: %s", layerIndex, histogram->GetName()), layerIndex);
     if(histogram == fImpl->session->Histogram()) fImpl->layer->Select(layerIndex, false);
