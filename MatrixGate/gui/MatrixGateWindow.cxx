@@ -3,7 +3,7 @@
 #include <RootPlugins/detail/RootObjectName.h>
 #include "MatrixGateSession.h"
 #include "MatrixGateProjection.h"
-#include "MatrixGateReportView.h"
+#include <RootPlugins/detail/ReportView.h>
 
 #include <algorithm>
 #include <array>
@@ -122,7 +122,7 @@ public:
   TGLabel* curve = nullptr;
   std::array<TGVerticalFrame*, 2> plotFrames{};
   TGLabel* activeLabel = nullptr;
-  MatrixGateReportView* report = nullptr;
+  RootPluginDetail::ReportView* report = nullptr;
   std::map<int, TGTextEntry*> entries;
   std::map<int, TGComboBox*> combos;
   std::map<int, TGCheckButton*> checks;
@@ -132,7 +132,6 @@ public:
   std::array<std::array<ErrorPolicy, 3>, 2> errorCache{};
   std::uint64_t editedId = 0;
   int boundsEditor = 0;
-  std::string reportText;
   bool editedBackground = false;
   bool dirty = false;
   bool refreshing = false;
@@ -297,7 +296,7 @@ Window::Window(Session* session) : TGMainFrame(gClient->GetRoot(), 1320, 870), f
   check(flows, "Result underflow", kResultUnder); check(flows, "Result overflow", kResultOver);
   fImpl->curve = label(flows, "Automatic projection background");
   auto* report = tabs->AddTab("Report");
-  fImpl->report = new MatrixGateReportView(report, 1250, 220);
+  fImpl->report = new RootPluginDetail::ReportView(report, 1250, 220);
   report->AddFrame(fImpl->report, new TGLayoutHints(kLHintsExpandX | kLHintsExpandY, 3, 3, 3, 3));
   fImpl->entries.at(kFraction)->SetToolTipText("Fraction of Raw integral assigned to background (0..1). f=0 intentionally gives Net=Raw. Used only by Fraction=Manual.");
   fImpl->entries.at(kIterations)->SetToolTipText("TSpectrum clipping iterations. Signed bins are passed unchanged in Template mode.");
@@ -605,10 +604,7 @@ void Window::Refresh(bool discardEdits) {
   const auto reportText = std::string("Session: ") + (session->Current() ? "CURRENT" : "OUT OF DATE") +
     "\n" + session->Status() + (session->Current() ? "\n\nCurrent calculation:\n" : "\n\nLast successful calculation (historical):\n") +
     session->CurrentResult().Report();
-  if(reportText != fImpl->reportText) {
-    fImpl->reportText = reportText;
-    fImpl->report->LoadBuffer(reportText.c_str());
-  }
+  fImpl->report->LoadBuffer(reportText.c_str());
   if(!fImpl->dirty) {
     const auto& config = session->Configuration();
     const auto& bg = config.background;
