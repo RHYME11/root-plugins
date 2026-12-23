@@ -1,5 +1,5 @@
-#ifndef PHOTOPEAK_ENTRY_H
-#define PHOTOPEAK_ENTRY_H
+#ifndef ROOT_PLUGIN_NUMBER_ENTRY_H
+#define ROOT_PLUGIN_NUMBER_ENTRY_H
 
 #include <cerrno>
 #include <cmath>
@@ -10,11 +10,13 @@
 #include <TGTextEntry.h>
 #include <TString.h>
 
-class PhotoPeakEntry : public TGTextEntry {
+namespace RootPluginDetail {
+
+class NumberEntry : public TGTextEntry {
 public:
-  // ============== PhotoPeakEntry ==============
+  // ============== NumberEntry ==============
   // Purpose: Keep numeric drafts until validation. Inputs: Parent, ID, receiver. Outputs: Entry.
-  PhotoPeakEntry(const TGWindow* parent, int id, TGWindow* receiver)
+  NumberEntry(const TGWindow* parent, int id, TGWindow* receiver)
     : TGTextEntry(parent, "", id) {
     Associate(receiver);
     SetDefaultSize(100, 24);
@@ -60,5 +62,7 @@ public:
     return handled;
   }
 };
+
+} // namespace RootPluginDetail
 
 #endif

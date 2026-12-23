@@ -7,8 +7,7 @@
 
 #include <algorithm>
 #include <array>
-#include <cerrno>
-#include <cctype>
+#include <RootPlugins/detail/NumberEntry.h>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -35,49 +34,26 @@
 namespace MatrixGate::Detail {
 namespace {
 
-class Entry : public TGTextEntry {
-public:
-  // ============== Entry ==============
-  // Purpose: Retain numeric text until explicit validation. Inputs: Parent/ID/receiver. Outputs: Entry.
-  Entry(const TGWindow* parent, int id, TGWindow* receiver) : TGTextEntry(parent, "", id) {
-    Associate(receiver); SetDefaultSize(82, 24);
-  }
-  // ============== HandleFocusChange ==============
-  // Purpose: Commit complete edits on focus loss. Inputs: Native focus event. Outputs: Validation request.
-  Bool_t HandleFocusChange(Event_t* event) override {
-    const auto handled = TGTextEntry::HandleFocusChange(event);
-    if(event->fType == kFocusOut) SendMessage(fMsgWindow, MK_MSG(kC_TEXTENTRY, kTE_ENTER), WidgetId(), 0);
-    return handled;
-  }
-};
+using Entry = RootPluginDetail::NumberEntry;
 
 // ============== Number ==============
 // Purpose: Read finite numeric drafts without ROOT's automatic coercion.
 // Inputs: Entry and label. Outputs: Parsed number or exception.
-double Number(TGTextEntry* entry, const char* label) {
-  const char* begin = entry->GetText();
-  char* end = nullptr;
-  errno = 0;
-  const double value = std::strtod(begin, &end);
-  const bool empty = begin == end;
-  if(end) while(std::isspace(static_cast<unsigned char>(*end))) ++end;
-  if(empty || !end || *end || errno == ERANGE || !std::isfinite(value))
-    throw std::invalid_argument(std::string(label) + ": enter a finite number.");
+double Number(Entry* entry, const char* label) {
+  double value;
+  std::string error;
+  if(!entry->Read(value, label, error)) throw std::invalid_argument(error);
   return value;
 }
 
 // ============== Integer ==============
 // Purpose: Reject fractional or overflowing iteration settings. Inputs: Entry/label. Outputs: Integer.
-int Integer(TGTextEntry* entry, const char* label) {
+int Integer(Entry* entry, const char* label) {
   const double value = Number(entry, label);
   if(value < 0 || value > 1000000 || value != std::floor(value))
     throw std::invalid_argument(std::string(label) + ": enter a nonnegative integer.");
   return static_cast<int>(value);
 }
-
-// ============== SetNumber ==============
-// Purpose: Render numbers without generating edit notifications. Inputs: Entry/value. Outputs: Text.
-void SetNumber(TGTextEntry* entry, double value) { entry->SetText(TString::Format("%.12g", value), false); }
 
 // ============== DestroyTree ==============
 // Purpose: Destroy native Cocoa controls before releasing detached rows. Inputs: Frame tree. Outputs: Removed windows.
@@ -123,7 +99,7 @@ public:
   std::array<TGVerticalFrame*, 2> plotFrames{};
   TGLabel* activeLabel = nullptr;
   RootPluginDetail::ReportView* report = nullptr;
-  std::map<int, TGTextEntry*> entries;
+  std::map<int, Entry*> entries;
   std::map<int, TGComboBox*> combos;
   std::map<int, TGCheckButton*> checks;
   std::map<int, TGTextButton*> buttons;
@@ -395,8 +371,8 @@ bool Window::Submit(bool calculate) {
         const double center = Number(e(kCenter), "Center");
         const double width = Number(e(kWidth), "Width");
         if(width <= 0.0) throw std::invalid_argument("Width must be positive.");
-        SetNumber(e(kLow), center - width / 2.0);
-        SetNumber(e(kHigh), center + width / 2.0);
+        e(kLow)->SetNumber(center - width / 2.0);
+        e(kHigh)->SetNumber(center + width / 2.0);
       }
       auto& edited = fImpl->editedBackground ? candidate.background.gates : candidate.gates;
       for(auto& gate : edited) if(gate.id == fImpl->editedId) {
@@ -609,7 +585,7 @@ void Window::Refresh(bool discardEdits) {
     const auto& config = session->Configuration();
     const auto& bg = config.background;
     auto select = [&](int id, int value) { fImpl->combos.at(id)->Select(value, false); };
-    auto number = [&](int id, double value) { SetNumber(fImpl->entries.at(id), value); };
+    auto number = [&](int id, double value) { fImpl->entries.at(id)->SetNumber(value); };
     auto check = [&](int id, bool value) { fImpl->checks.at(id)->SetOn(value, false); };
     select(kAxis, config.gateAxis == Axis::X ? 0 : 1);
     select(kCombination, static_cast<int>(config.combination));

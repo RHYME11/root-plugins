@@ -1,5 +1,4 @@
 #include "PhotoPeakParameterRow.h"
-#include "PhotoPeakEntry.h"
 
 #include <TGComboBox.h>
 #include <TGLabel.h>
@@ -16,7 +15,7 @@ PhotoPeakParameterRow::PhotoPeakParameterRow(TGCompositeFrame* parent,
   name->ChangeOptions(name->GetOptions() | kFixedWidth);
   name->Resize(70, name->GetDefaultHeight());
   main->AddFrame(name, new TGLayoutHints(kLHintsLeft | kLHintsCenterY, 2, 6, 3, 3));
-  fValue = new PhotoPeakEntry(main, identifier, receiver);
+  fValue = new RootPluginDetail::NumberEntry(main, identifier, receiver);
   main->AddFrame(fValue, new TGLayoutHints(kLHintsExpandX, 2, 6, 3, 3));
   fMode = new TGComboBox(main, identifier + 1);
   fMode->AddEntry("Free", 0);
@@ -29,11 +28,11 @@ PhotoPeakParameterRow::PhotoPeakParameterRow(TGCompositeFrame* parent,
   fLimits = new TGHorizontalFrame(fFrame);
   fLimits->AddFrame(new TGLabel(fLimits, "Lower"),
     new TGLayoutHints(kLHintsCenterY, 12, 4, 2, 2));
-  fLower = new PhotoPeakEntry(fLimits, identifier + 2, receiver);
+  fLower = new RootPluginDetail::NumberEntry(fLimits, identifier + 2, receiver);
   fLimits->AddFrame(fLower, new TGLayoutHints(kLHintsExpandX, 2, 6, 2, 2));
   fLimits->AddFrame(new TGLabel(fLimits, "Upper"),
     new TGLayoutHints(kLHintsCenterY, 2, 4, 2, 2));
-  fUpper = new PhotoPeakEntry(fLimits, identifier + 3, receiver);
+  fUpper = new RootPluginDetail::NumberEntry(fLimits, identifier + 3, receiver);
   fLimits->AddFrame(fUpper, new TGLayoutHints(kLHintsExpandX, 2, 2, 2, 2));
   fFrame->AddFrame(fLimits, new TGLayoutHints(kLHintsExpandX));
   parent->AddFrame(fFrame, new TGLayoutHints(kLHintsExpandX));

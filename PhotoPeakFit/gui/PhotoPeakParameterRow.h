@@ -4,7 +4,7 @@
 #include <string>
 #include <PhotoPeakFit/PhotoPeakFitConfig.h>
 
-class PhotoPeakEntry;
+#include <RootPlugins/detail/NumberEntry.h>
 class TGCompositeFrame;
 class TGVerticalFrame;
 class TGHorizontalFrame;
@@ -24,9 +24,9 @@ private:
   std::string fLabel;
   TGVerticalFrame* fFrame;
   TGHorizontalFrame* fLimits;
-  PhotoPeakEntry* fValue;
-  PhotoPeakEntry* fLower;
-  PhotoPeakEntry* fUpper;
+  RootPluginDetail::NumberEntry* fValue;
+  RootPluginDetail::NumberEntry* fLower;
+  RootPluginDetail::NumberEntry* fUpper;
   TGComboBox* fMode;
   bool fEnabled = true;
 };

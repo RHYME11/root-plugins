@@ -30,7 +30,7 @@
 #include <PhotoPeakFit/PhotoPeakSession.h>
 
 #include "PhotoPeakParameterRow.h"
-#include "PhotoPeakEntry.h"
+#include <RootPlugins/detail/NumberEntry.h>
 #include "PhotoPeakResultView.h"
 
 namespace {
@@ -194,18 +194,18 @@ public:
   TGLabel* resultStatus = nullptr;
   TGListBox* peakList = nullptr;
   TGTab* tabs = nullptr;
-  PhotoPeakEntry* rangeLow = nullptr;
-  PhotoPeakEntry* rangeHigh = nullptr;
-  PhotoPeakEntry* backgroundIterations = nullptr;
-  PhotoPeakEntry* backgroundLow = nullptr;
-  PhotoPeakEntry* backgroundHigh = nullptr;
+  RootPluginDetail::NumberEntry* rangeLow = nullptr;
+  RootPluginDetail::NumberEntry* rangeHigh = nullptr;
+  RootPluginDetail::NumberEntry* backgroundIterations = nullptr;
+  RootPluginDetail::NumberEntry* backgroundLow = nullptr;
+  RootPluginDetail::NumberEntry* backgroundHigh = nullptr;
   TGTextEntry* rootOptions = nullptr;
   TGComboBox* mode = nullptr;
   TGComboBox* background = nullptr;
   TGCheckButton* relativePosition = nullptr;
   TGCheckButton* relativeFwhm = nullptr;
   TGGroupFrame* widthCurve = nullptr;
-  std::array<PhotoPeakEntry*, 3> widthEntries{};
+  std::array<RootPluginDetail::NumberEntry*, 3> widthEntries{};
   TGTextButton* backgroundOptions = nullptr;
   TGTextButton* updateBackground = nullptr;
   TGTextButton* disableBackground = nullptr;
@@ -227,7 +227,7 @@ public:
     for(std::size_t i = 0; i < widthEntries.size(); ++i) {
       // Display rounding alone must not reset fitted widths on unrelated edits.
       auto& value = config.relativeWidth[i];
-      if(PhotoPeakEntry::FormatNumber(value) == widthEntries[i]->GetText())
+      if(RootPluginDetail::NumberEntry::FormatNumber(value) == widthEntries[i]->GetText())
         continue;
       if(!widthEntries[i]->Read(value, kWidthLabels[i], error))
         return false;
@@ -277,7 +277,7 @@ PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
   auto addEntry = [&](TGCompositeFrame* parent, const char* label, int id) {
     auto* row = new TGHorizontalFrame(parent);
     row->AddFrame(new TGLabel(row, label), new TGLayoutHints(kLHintsCenterY, 4, 6, 3, 3));
-    auto* entry = new PhotoPeakEntry(row, id, this);
+    auto* entry = new RootPluginDetail::NumberEntry(row, id, this);
     row->AddFrame(entry, new TGLayoutHints(kLHintsExpandX, 3, 3, 3, 3));
     parent->AddFrame(row, new TGLayoutHints(kLHintsExpandX));
     return entry;
@@ -307,10 +307,10 @@ PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
   AddFrame(tools, new TGLayoutHints(kLHintsExpandX, 5, 5));
   auto* range = new TGHorizontalFrame(this);
   range->AddFrame(new TGLabel(range, "Fit low"), new TGLayoutHints(kLHintsCenterY, 4, 4, 4, 4));
-  fImpl->rangeLow = new PhotoPeakEntry(range, 10, this);
+  fImpl->rangeLow = new RootPluginDetail::NumberEntry(range, 10, this);
   range->AddFrame(fImpl->rangeLow, new TGLayoutHints(kLHintsExpandX, 2, 6, 4, 4));
   range->AddFrame(new TGLabel(range, "High"), new TGLayoutHints(kLHintsCenterY, 4, 4, 4, 4));
-  fImpl->rangeHigh = new PhotoPeakEntry(range, 11, this);
+  fImpl->rangeHigh = new RootPluginDetail::NumberEntry(range, 11, this);
   range->AddFrame(fImpl->rangeHigh, new TGLayoutHints(kLHintsExpandX, 2, 6, 4, 4));
   addButton(range, "Apply", kApply);
   AddFrame(range, new TGLayoutHints(kLHintsExpandX, 5, 5));
@@ -370,7 +370,7 @@ PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
   fImpl->activeParameters->SetTextJustify(kTextLeft);
   shape->AddFrame(fImpl->activeParameters, new TGLayoutHints(kLHintsExpandX, 6, 6, 4, 4));
   auto* advanced = new TGGroupFrame(shape, "Advanced ROOT options");
-  fImpl->rootOptions = new PhotoPeakEntry(advanced, 16, this);
+  fImpl->rootOptions = new RootPluginDetail::NumberEntry(advanced, 16, this);
   advanced->AddFrame(fImpl->rootOptions, new TGLayoutHints(kLHintsExpandX, 4, 4, 4, 4));
   shape->AddFrame(advanced, new TGLayoutHints(kLHintsExpandX, 6, 6, 4, 6));
 
