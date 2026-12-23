@@ -571,6 +571,183 @@ void Window::RefreshActive() {
   }
 }
 
+// ============== RefreshOptions ==============
+// Purpose: Synchronize calculation controls. Inputs: Session state. Outputs: Updated widgets.
+void Window::RefreshOptions() {
+  auto* session = fImpl->session;
+  const auto& config = session->Configuration();
+  const auto& bg = config.background;
+  auto select = [&](int id, int value) { fImpl->combos.at(id)->Select(value, false); };
+  auto number = [&](int id, double value) { fImpl->entries.at(id)->SetNumber(value); };
+  auto check = [&](int id, bool value) { fImpl->checks.at(id)->SetOn(value, false); };
+  select(kAxis, config.gateAxis == Axis::X ? 0 : 1);
+  select(kCombination, static_cast<int>(config.combination));
+  select(kModel, static_cast<int>(bg.model)); select(kTemplate, static_cast<int>(bg.selection));
+  select(kFractionMethod, static_cast<int>(bg.fractionMethod)); select(kErrors, static_cast<int>(config.errors));
+  select(kIntegral, static_cast<int>(bg.fractionIntegral)); select(kOverlap, static_cast<int>(bg.manualOverlap));
+  number(kFraction, bg.fraction); number(kUncertainty, bg.relativeUncertainty);
+  number(kIterations, bg.spectrumIterations); number(kComptonGap, bg.comptonGapBins);
+  fImpl->entries.at(kOptions)->SetText(bg.spectrumOptions.c_str(), false);
+  check(kSymmetric, bg.symmetricGammaGamma); check(kUseFitRange, bg.useFitRange); check(kUseNormRange, bg.useNormalizationRange);
+  number(kFitLow, bg.fitLow); number(kFitHigh, bg.fitHigh); number(kNormLow, bg.normalizationLow); number(kNormHigh, bg.normalizationHigh);
+  check(kGateUnder, config.flow.gateUnderflow); check(kGateOver, config.flow.gateOverflow);
+  check(kResultUnder, config.flow.resultUnderflow); check(kResultOver, config.flow.resultOverflow);
+  const bool radware = bg.model == SubtractionModel::RadWareStandard;
+  const bool active = radware || bg.selection != BackgroundTemplate::None;
+  const bool manual = !radware && (bg.selection == BackgroundTemplate::Manual || bg.selection == BackgroundTemplate::ManualRelative);
+  const bool fit = active && !radware && (bg.fractionMethod == FractionMethod::LinearFixed || bg.fractionMethod == FractionMethod::PolynomialFlex);
+  const bool spectrum = active && (radware || bg.fractionMethod == FractionMethod::TSpectrum);
+  const bool normalization = active && !radware && bg.fractionMethod != FractionMethod::Width;
+  fImpl->combos.at(kTemplate)->SetEnabled(!radware);
+  fImpl->combos.at(kFractionMethod)->SetEnabled(active && !radware);
+  fImpl->combos.at(kIntegral)->SetEnabled(active && !radware && bg.fractionMethod != FractionMethod::Width && bg.fractionMethod != FractionMethod::Manual);
+  fImpl->combos.at(kOverlap)->SetEnabled(manual);
+  fImpl->entries.at(kFraction)->SetEnabled(active && !radware && bg.fractionMethod == FractionMethod::Manual);
+  fImpl->entries.at(kUncertainty)->SetEnabled(active);
+  fImpl->entries.at(kIterations)->SetEnabled(spectrum && bg.projectionBackground.empty());
+  fImpl->entries.at(kOptions)->SetEnabled(spectrum && bg.projectionBackground.empty());
+  fImpl->entries.at(kComptonGap)->SetEnabled(active && !radware && bg.selection == BackgroundTemplate::Compton);
+  auto enableCheck = [&](int id, bool enabled, bool value) {
+    auto* button = fImpl->checks.at(id);
+    button->SetEnabled(true); button->SetOn(value, false);
+    if(!enabled) button->SetEnabled(false);
+  };
+  enableCheck(kSymmetric, radware, bg.symmetricGammaGamma);
+  enableCheck(kUseFitRange, fit, bg.useFitRange);
+  enableCheck(kUseNormRange, normalization, bg.useNormalizationRange);
+  for(int id : {kFitLow, kFitHigh}) fImpl->entries.at(id)->SetEnabled(fit && bg.useFitRange);
+  for(int id : {kNormLow, kNormHigh}) fImpl->entries.at(id)->SetEnabled(normalization && bg.useNormalizationRange);
+  fImpl->buttons.at(kAutomaticCurve)->SetEnabled(spectrum && !bg.projectionBackground.empty());
+  fImpl->curve->SetText(bg.projectionBackground.empty() ? "Automatic curve" :
+    TString::Format("Imported curve: %zu bins", bg.projectionBackground.size()).Data());
+}
+
+// ============== RefreshGateRows ==============
+// Purpose: Keep sliders keyed by gate identity. Inputs: Session state. Outputs: Updated widgets.
+void Window::RefreshGateRows() {
+  auto* session = fImpl->session;
+  const auto& config = session->Configuration();
+  const auto& bg = config.background;
+  // Keep surviving native widgets alive; callbacks bind stable IDs rather than row numbers.
+  auto matches = [&](const Impl::GateRow& row) {
+    if(row.axis != config.gateAxis) return false;
+    const auto& list = row.background ? bg.gates : config.gates;
+    return std::any_of(list.begin(), list.end(), [&](const Gate& gate) { return gate.id == row.id; });
+  };
+  auto& rows = fImpl->rows;
+  rows.erase(std::remove_if(rows.begin(), rows.end(), [&](auto& row) {
+    if(matches(row)) return false;
+    row.frame->UnmapWindow();
+    fImpl->gateRows->RemoveFrame(row.frame);
+    fImpl->retiredRows.push_back({std::unique_ptr<TGVerticalFrame>(row.frame),
+      static_cast<unsigned long long>(gSystem->Now()) + 150});
+    return true;
+  }), rows.end());
+  for(int kind = 0; kind < 2; ++kind) {
+    const auto& list = kind ? bg.gates : config.gates;
+    std::size_t ordinal = 0;
+    for(const auto& gate : list) {
+      ++ordinal;
+      auto found = std::find_if(rows.begin(), rows.end(), [&](const auto& row) { return row.id == gate.id && row.background == (kind != 0); });
+      if(found == rows.end()) {
+        Impl::GateRow row;
+        row.id = gate.id; row.background = kind != 0; row.axis = config.gateAxis;
+        row.selectId = fImpl->nextWidgetId++; row.enabledId = fImpl->nextWidgetId++;
+        row.sliderId = fImpl->nextWidgetId++; row.deleteId = fImpl->nextWidgetId++;
+        row.frame = new TGVerticalFrame(fImpl->gateRows, 550, 58);
+        row.frame->SetCleanup(kDeepCleanup);
+        row.frame->SetName(TString::Format("MatrixGate%s_%llu", kind ? "BG" : "Signal", static_cast<unsigned long long>(gate.id)));
+        auto* heading = new TGHorizontalFrame(row.frame);
+        row.frame->AddFrame(heading, new TGLayoutHints(kLHintsExpandX));
+        row.select = new TGTextButton(heading, "", row.selectId); row.select->Associate(this);
+        row.select->SetToolTipText("Select this gate for numeric editing. Drag either slider handle to resize, or the middle to translate.");
+        heading->AddFrame(row.select, new TGLayoutHints(kLHintsExpandX, 2, 2, 1, 1));
+        row.enabled = new TGCheckButton(heading, "On", row.enabledId); row.enabled->Associate(this);
+        heading->AddFrame(row.enabled, new TGLayoutHints(kLHintsCenterY, 2, 2));
+        auto* remove = new TGTextButton(heading, "Delete", row.deleteId); remove->Associate(this);
+        heading->AddFrame(remove, new TGLayoutHints(kLHintsCenterY, 2, 2));
+        row.slider = new TGDoubleHSlider(row.frame, 530, kDoubleScaleBoth, row.sliderId);
+        row.slider->Associate(this);
+        row.frame->AddFrame(row.slider, new TGLayoutHints(kLHintsExpandX, 6, 6, 1, 2));
+        fImpl->gateRows->AddFrame(row.frame, new TGLayoutHints(kLHintsExpandX, 1, 1, 1, 2));
+        rows.push_back(row); found = std::prev(rows.end());
+        row.frame->MapSubwindows(); row.frame->MapWindow();
+      }
+      auto& row = *found;
+      const bool selected = gate.id == session->SelectedId() && (kind != 0) == session->SelectedBackground();
+      row.select->SetText(TString::Format("%s%zu  %s  [%.6g, %.6g)", kind ? "BG" : "Signal", ordinal, gate.name.c_str(), gate.low, gate.high));
+      if(session->fGesture && selected && session->fDragging < 0) continue;
+      row.select->SetTextColor(TColor::Number2Pixel(session->GateColor(gate.id)));
+      row.select->SetState(selected ? kButtonDown : kButtonUp, false);
+      row.enabled->SetOn(gate.enabled, false);
+      auto limits = session->GateLimits(kind != 0);
+      const double shift = kind && bg.selection == BackgroundTemplate::ManualRelative ? session->Anchor() : 0.0;
+      row.slider->SetRange(limits.first + shift, limits.second + shift);
+      row.slider->SetPosition(gate.low + shift, gate.high + shift);
+      if(session->fGesture) continue;
+      if(auto* color = gROOT->GetColor(session->GateColor(gate.id))) {
+        const int tint = TColor::GetColor(0.88f + 0.12f * color->GetRed(),
+          0.88f + 0.12f * color->GetGreen(), 0.88f + 0.12f * color->GetBlue());
+        row.slider->SetBackgroundColor(TColor::Number2Pixel(tint));
+      }
+    }
+  }
+  if(session->fGesture) return;
+  fImpl->gateRows->Resize(std::max(100u, fImpl->gateViewport->GetViewPort()->GetWidth()),
+    std::max(1u, fImpl->gateRows->GetDefaultHeight()));
+  fImpl->gateRows->Layout(); fImpl->gateViewport->Layout();
+}
+
+// ============== RefreshSelection ==============
+// Purpose: Show selected bounds and actual bins. Inputs: Session state. Outputs: Updated widgets.
+void Window::RefreshSelection() {
+  auto* session = fImpl->session;
+  const auto& config = session->Configuration();
+  const auto& bg = config.background;
+  auto number = [&](int id, double value) { fImpl->entries.at(id)->SetNumber(value); };
+  auto check = [&](int id, bool value) { fImpl->checks.at(id)->SetOn(value, false); };
+  const auto* gate = session->SelectedGate();
+  fImpl->editedId = gate ? gate->id : 0; fImpl->editedBackground = session->SelectedBackground();
+  const auto& edges = session->GateEdges();
+  const bool relative = session->SelectedBackground() && bg.selection == BackgroundTemplate::ManualRelative;
+  for(const int id : {kName, kLow, kHigh, kCenter, kWidth}) fImpl->entries.at(id)->SetEnabled(gate != nullptr);
+  fImpl->checks.at(kEnabled)->SetEnabled(gate != nullptr);
+  if(gate) {
+    fImpl->entries.at(kName)->SetText(gate->name.c_str(), false);
+    number(kLow, gate->low); number(kHigh, gate->high);
+    number(kCenter, (gate->low + gate->high) / 2.0); number(kWidth, gate->high - gate->low);
+    check(kEnabled, gate->enabled);
+    try {
+      auto actualGate = *gate;
+      if(relative) { actualGate.low += session->Anchor(); actualGate.high += session->Anchor(); }
+      const auto actual = ResolveGate(actualGate, edges, config.flow);
+      fImpl->actual->SetText(TString::Format("%sActual bins %d..%d: [%.9g, %.9g), width %.9g",
+        relative ? "Offsets from signal center. " : "", actual.first, actual.last, actual.low, actual.high, actual.width));
+    } catch(const std::exception& error) { fImpl->actual->SetText(error.what()); }
+  } else {
+    for(const int id : {kLow, kHigh, kCenter, kWidth}) number(id, 0);
+    fImpl->entries.at(kName)->SetText("", false); check(kEnabled, false);
+    fImpl->actual->SetText("No gate selected. Pick two edges on the total projection or add a gate.");
+  }
+}
+
+// ============== RefreshResults ==============
+// Purpose: List the available projections. Inputs: Session state. Outputs: Updated widgets.
+void Window::RefreshResults() {
+  auto* session = fImpl->session;
+  fImpl->combos.at(kResult)->RemoveAll();
+  const auto& results = session->CurrentResult().projections;
+  for(std::size_t index = 0; index < results.size(); ++index) {
+    const auto& projection = results[index];
+    std::ostringstream name;
+    name << index + 1 << ": " << ToString(session->CurrentResult().config.combination);
+    for(const auto& selected : projection.gates) name << " | " << selected.requested.id << ' ' << selected.requested.name;
+    fImpl->combos.at(kResult)->AddEntry(name.str().c_str(), static_cast<int>(index + 1));
+  }
+  if(!results.empty())
+    fImpl->combos.at(kResult)->Select(static_cast<int>(std::min(session->ResultIndex(), results.size() - 1) + 1), false);
+}
+
 // ============== Refresh ==============
 // Purpose: Paint authoritative state without replacing incomplete text.
 // Inputs: Optional draft discard. Outputs: Synchronized controls, actual bins, and report.
@@ -580,159 +757,22 @@ void Window::Refresh(bool discardEdits) {
   if(discardEdits) { fImpl->dirty = false; fImpl->boundsEditor = 0; }
   fImpl->refreshing = true;
   fImpl->status->SetText(session->Status().c_str());
-  fImpl->buttons.at(kPick)->SetState(session->Browse() ? kButtonUp : kButtonDown, false);
-  fImpl->buttons.at(kBrowse)->SetState(session->Browse() ? kButtonDown : kButtonUp, false);
-  RefreshActive();
+  if(!session->fGesture) {
+    fImpl->buttons.at(kPick)->SetState(session->Browse() ? kButtonUp : kButtonDown, false);
+    fImpl->buttons.at(kBrowse)->SetState(session->Browse() ? kButtonDown : kButtonUp, false);
+    RefreshActive();
+  }
   const auto reportText = std::string("Session: ") + (session->Current() ? "CURRENT" : "OUT OF DATE") +
     "\n" + session->Status() + (session->Current() ? "\n\nCurrent calculation:\n" : "\n\nLast successful calculation (historical):\n") +
     session->CurrentResult().Report();
   fImpl->report->LoadBuffer(reportText.c_str());
   if(!fImpl->dirty) {
-    const auto& config = session->Configuration();
-    const auto& bg = config.background;
-    auto select = [&](int id, int value) { fImpl->combos.at(id)->Select(value, false); };
-    auto number = [&](int id, double value) { fImpl->entries.at(id)->SetNumber(value); };
-    auto check = [&](int id, bool value) { fImpl->checks.at(id)->SetOn(value, false); };
-    select(kAxis, config.gateAxis == Axis::X ? 0 : 1);
-    select(kCombination, static_cast<int>(config.combination));
-    select(kModel, static_cast<int>(bg.model)); select(kTemplate, static_cast<int>(bg.selection));
-    select(kFractionMethod, static_cast<int>(bg.fractionMethod)); select(kErrors, static_cast<int>(config.errors));
-    select(kIntegral, static_cast<int>(bg.fractionIntegral)); select(kOverlap, static_cast<int>(bg.manualOverlap));
-    number(kFraction, bg.fraction); number(kUncertainty, bg.relativeUncertainty);
-    number(kIterations, bg.spectrumIterations); number(kComptonGap, bg.comptonGapBins);
-    fImpl->entries.at(kOptions)->SetText(bg.spectrumOptions.c_str(), false);
-    check(kSymmetric, bg.symmetricGammaGamma); check(kUseFitRange, bg.useFitRange); check(kUseNormRange, bg.useNormalizationRange);
-    number(kFitLow, bg.fitLow); number(kFitHigh, bg.fitHigh); number(kNormLow, bg.normalizationLow); number(kNormHigh, bg.normalizationHigh);
-    check(kGateUnder, config.flow.gateUnderflow); check(kGateOver, config.flow.gateOverflow);
-    check(kResultUnder, config.flow.resultUnderflow); check(kResultOver, config.flow.resultOverflow);
-    const bool radware = bg.model == SubtractionModel::RadWareStandard;
-    const bool active = radware || bg.selection != BackgroundTemplate::None;
-    const bool manual = !radware && (bg.selection == BackgroundTemplate::Manual || bg.selection == BackgroundTemplate::ManualRelative);
-    const bool fit = active && !radware && (bg.fractionMethod == FractionMethod::LinearFixed || bg.fractionMethod == FractionMethod::PolynomialFlex);
-    const bool spectrum = active && (radware || bg.fractionMethod == FractionMethod::TSpectrum);
-    const bool normalization = active && !radware && bg.fractionMethod != FractionMethod::Width;
-    fImpl->combos.at(kTemplate)->SetEnabled(!radware);
-    fImpl->combos.at(kFractionMethod)->SetEnabled(active && !radware);
-    fImpl->combos.at(kIntegral)->SetEnabled(active && !radware && bg.fractionMethod != FractionMethod::Width && bg.fractionMethod != FractionMethod::Manual);
-    fImpl->combos.at(kOverlap)->SetEnabled(manual);
-    fImpl->entries.at(kFraction)->SetEnabled(active && !radware && bg.fractionMethod == FractionMethod::Manual);
-    fImpl->entries.at(kUncertainty)->SetEnabled(active);
-    fImpl->entries.at(kIterations)->SetEnabled(spectrum && bg.projectionBackground.empty());
-    fImpl->entries.at(kOptions)->SetEnabled(spectrum && bg.projectionBackground.empty());
-    fImpl->entries.at(kComptonGap)->SetEnabled(active && !radware && bg.selection == BackgroundTemplate::Compton);
-    auto enableCheck = [&](int id, bool enabled, bool value) {
-      auto* button = fImpl->checks.at(id);
-      button->SetEnabled(true); button->SetOn(value, false);
-      if(!enabled) button->SetEnabled(false);
-    };
-    enableCheck(kSymmetric, radware, bg.symmetricGammaGamma);
-    enableCheck(kUseFitRange, fit, bg.useFitRange);
-    enableCheck(kUseNormRange, normalization, bg.useNormalizationRange);
-    for(int id : {kFitLow, kFitHigh}) fImpl->entries.at(id)->SetEnabled(fit && bg.useFitRange);
-    for(int id : {kNormLow, kNormHigh}) fImpl->entries.at(id)->SetEnabled(normalization && bg.useNormalizationRange);
-    fImpl->buttons.at(kAutomaticCurve)->SetEnabled(spectrum && !bg.projectionBackground.empty());
-    fImpl->curve->SetText(bg.projectionBackground.empty() ? "Automatic curve" :
-      TString::Format("Imported curve: %zu bins", bg.projectionBackground.size()).Data());
-    // Keep surviving native widgets alive; callbacks bind stable IDs rather than row numbers.
-    auto matches = [&](const Impl::GateRow& row) {
-      if(row.axis != config.gateAxis) return false;
-      const auto& list = row.background ? bg.gates : config.gates;
-      return std::any_of(list.begin(), list.end(), [&](const Gate& gate) { return gate.id == row.id; });
-    };
-    auto& rows = fImpl->rows;
-    rows.erase(std::remove_if(rows.begin(), rows.end(), [&](auto& row) {
-      if(matches(row)) return false;
-      row.frame->UnmapWindow();
-      fImpl->gateRows->RemoveFrame(row.frame);
-      fImpl->retiredRows.push_back({std::unique_ptr<TGVerticalFrame>(row.frame),
-        static_cast<unsigned long long>(gSystem->Now()) + 150});
-      return true;
-    }), rows.end());
-    for(int kind = 0; kind < 2; ++kind) {
-      const auto& list = kind ? bg.gates : config.gates;
-      std::size_t ordinal = 0;
-      for(const auto& gate : list) {
-        ++ordinal;
-        auto found = std::find_if(rows.begin(), rows.end(), [&](const auto& row) { return row.id == gate.id && row.background == (kind != 0); });
-        if(found == rows.end()) {
-          Impl::GateRow row;
-          row.id = gate.id; row.background = kind != 0; row.axis = config.gateAxis;
-          row.selectId = fImpl->nextWidgetId++; row.enabledId = fImpl->nextWidgetId++;
-          row.sliderId = fImpl->nextWidgetId++; row.deleteId = fImpl->nextWidgetId++;
-          row.frame = new TGVerticalFrame(fImpl->gateRows, 550, 58);
-          row.frame->SetCleanup(kDeepCleanup);
-          row.frame->SetName(TString::Format("MatrixGate%s_%llu", kind ? "BG" : "Signal", static_cast<unsigned long long>(gate.id)));
-          auto* heading = new TGHorizontalFrame(row.frame);
-          row.frame->AddFrame(heading, new TGLayoutHints(kLHintsExpandX));
-          row.select = new TGTextButton(heading, "", row.selectId); row.select->Associate(this);
-          row.select->SetToolTipText("Select this gate for numeric editing. Drag either slider handle to resize, or the middle to translate.");
-          heading->AddFrame(row.select, new TGLayoutHints(kLHintsExpandX, 2, 2, 1, 1));
-          row.enabled = new TGCheckButton(heading, "On", row.enabledId); row.enabled->Associate(this);
-          heading->AddFrame(row.enabled, new TGLayoutHints(kLHintsCenterY, 2, 2));
-          auto* remove = new TGTextButton(heading, "Delete", row.deleteId); remove->Associate(this);
-          heading->AddFrame(remove, new TGLayoutHints(kLHintsCenterY, 2, 2));
-          row.slider = new TGDoubleHSlider(row.frame, 530, kDoubleScaleBoth, row.sliderId);
-          row.slider->Associate(this);
-          row.frame->AddFrame(row.slider, new TGLayoutHints(kLHintsExpandX, 6, 6, 1, 2));
-          fImpl->gateRows->AddFrame(row.frame, new TGLayoutHints(kLHintsExpandX, 1, 1, 1, 2));
-          rows.push_back(row); found = std::prev(rows.end());
-          row.frame->MapSubwindows(); row.frame->MapWindow();
-        }
-        auto& row = *found;
-        const bool selected = gate.id == session->SelectedId() && (kind != 0) == session->SelectedBackground();
-        row.select->SetText(TString::Format("%s%zu  %s  [%.6g, %.6g)", kind ? "BG" : "Signal", ordinal, gate.name.c_str(), gate.low, gate.high));
-        row.select->SetTextColor(TColor::Number2Pixel(session->GateColor(gate.id)));
-        row.select->SetState(selected ? kButtonDown : kButtonUp, false);
-        row.enabled->SetOn(gate.enabled, false);
-        auto limits = session->GateLimits(kind != 0);
-        const double shift = kind && bg.selection == BackgroundTemplate::ManualRelative ? session->Anchor() : 0.0;
-        row.slider->SetRange(limits.first + shift, limits.second + shift);
-        row.slider->SetPosition(gate.low + shift, gate.high + shift);
-        if(auto* color = gROOT->GetColor(session->GateColor(gate.id))) {
-          const int tint = TColor::GetColor(0.88f + 0.12f * color->GetRed(),
-            0.88f + 0.12f * color->GetGreen(), 0.88f + 0.12f * color->GetBlue());
-          row.slider->SetBackgroundColor(TColor::Number2Pixel(tint));
-        }
-      }
-    }
-    fImpl->gateRows->Resize(std::max(100u, fImpl->gateViewport->GetViewPort()->GetWidth()),
-      std::max(1u, fImpl->gateRows->GetDefaultHeight()));
-    fImpl->gateRows->Layout(); fImpl->gateViewport->Layout();
-    const auto* gate = session->SelectedGate();
-    fImpl->editedId = gate ? gate->id : 0; fImpl->editedBackground = session->SelectedBackground();
-    const auto& edges = session->GateEdges();
-    const bool relative = session->SelectedBackground() && bg.selection == BackgroundTemplate::ManualRelative;
-    for(const int id : {kName, kLow, kHigh, kCenter, kWidth}) fImpl->entries.at(id)->SetEnabled(gate != nullptr);
-    fImpl->checks.at(kEnabled)->SetEnabled(gate != nullptr);
-    if(gate) {
-      fImpl->entries.at(kName)->SetText(gate->name.c_str(), false);
-      number(kLow, gate->low); number(kHigh, gate->high);
-      number(kCenter, (gate->low + gate->high) / 2.0); number(kWidth, gate->high - gate->low);
-      check(kEnabled, gate->enabled);
-      try {
-        auto actualGate = *gate;
-        if(relative) { actualGate.low += session->Anchor(); actualGate.high += session->Anchor(); }
-        const auto actual = ResolveGate(actualGate, edges, config.flow);
-        fImpl->actual->SetText(TString::Format("%sActual bins %d..%d: [%.9g, %.9g), width %.9g",
-          relative ? "Offsets from signal center. " : "", actual.first, actual.last, actual.low, actual.high, actual.width));
-      } catch(const std::exception& error) { fImpl->actual->SetText(error.what()); }
-    } else {
-      for(const int id : {kLow, kHigh, kCenter, kWidth}) number(id, 0);
-      fImpl->entries.at(kName)->SetText("", false); check(kEnabled, false);
-      fImpl->actual->SetText("No gate selected. Pick two edges on the total projection or add a gate.");
-    }
-    fImpl->combos.at(kResult)->RemoveAll();
-    const auto& results = session->CurrentResult().projections;
-    for(std::size_t index = 0; index < results.size(); ++index) {
-      const auto& projection = results[index];
-      std::ostringstream name;
-      name << index + 1 << ": " << ToString(session->CurrentResult().config.combination);
-      for(const auto& selected : projection.gates) name << " | " << selected.requested.id << ' ' << selected.requested.name;
-      fImpl->combos.at(kResult)->AddEntry(name.str().c_str(), static_cast<int>(index + 1));
-    }
-    if(!results.empty()) select(kResult, static_cast<int>(std::min(session->ResultIndex(), results.size() - 1) + 1));
+    if(!session->fGesture) RefreshOptions();
+    RefreshGateRows();
+    RefreshSelection();
+    if(!session->fGesture) RefreshResults();
   }
-  Layout();
+  if(!session->fGesture) Layout();
   fImpl->refreshing = false;
 }
 

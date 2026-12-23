@@ -43,6 +43,10 @@ public:
   int FitLayer() const;
 
 private:
+  void RefreshOptions();
+  void RefreshGateRows();
+  void RefreshSelection();
+  void RefreshResults();
   class Impl;
   std::unique_ptr<Impl> fImpl;
 };
