@@ -1,4 +1,5 @@
 #include "PhotoPeakTarget.h"
+#include <RootPlugins/detail/PluginCanvas.h>
 
 #include <TCanvas.h>
 #include <TH1.h>
@@ -33,8 +34,7 @@ bool ContainsPad(TVirtualPad* parent, TVirtualPad* requested) {
 // Inputs: Canvas and pad identities.
 // Outputs: True only while both remain in ROOT's live canvas hierarchy.
 bool IsPhotoPeakPadAlive(TCanvas* canvas, TVirtualPad* pad) {
-  return canvas && pad && gROOT && gROOT->GetListOfCanvases() &&
-    gROOT->GetListOfCanvases()->FindObject(canvas) && ContainsPad(canvas, pad);
+  return pad && RootPluginDetail::CanvasAlive(canvas) && ContainsPad(canvas, pad);
 }
 
 // ============== IsPhotoPeakTargetDrawn ==============

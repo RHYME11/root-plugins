@@ -1,4 +1,5 @@
 #include "MatrixGateSession.h"
+#include <RootPlugins/detail/PluginCanvas.h>
 #include <RootPlugins/detail/RootObjectName.h>
 #include "MatrixGateWindow.h"
 #include "MatrixGatePhotoPeakBridge.h"
@@ -43,28 +44,7 @@ constexpr UInt_t kGateMarker = 0x4d470001;
 constexpr const char* kEvent = "ProcessedEvent(Int_t,Int_t,Int_t,TObject*)";
 constexpr const char* kReceiver = "MatrixGate::Detail::RootController";
 
-class GateBoundary : public TLine {
-public:
-  // ============== GateBoundary ==============
-  // Purpose: Create a draggable boundary. Inputs: Physical X position. Outputs: Native vertical line.
-  explicit GateBoundary(double x) : TLine(x, 0.0, x, 0.0) { SetVertical(); }
-
-  // ============== Paint ==============
-  // Purpose: Span the histogram frame as painted on either Y scale.
-  // Inputs: ROOT draw option and current pad. Outputs: Painted line with bounds for native picking.
-  void Paint(Option_t* option) override {
-    if(!gPad) return;
-    SetY1(gPad->PadtoY(gPad->GetUymin()));
-    SetY2(gPad->PadtoY(gPad->GetUymax()));
-    TLine::Paint(option);
-  }
-};
-
-// ============== Alive ==============
-// Purpose: Check canvas identity before dereferencing it. Inputs: Borrowed canvas. Outputs: Liveness.
-bool Alive(TCanvas* canvas) {
-  return canvas && gROOT && gROOT->GetListOfCanvases()->FindObject(canvas);
-}
+using RootPluginDetail::CanvasAlive;
 
 // ============== Copy ==============
 // Purpose: Clone and group display bins, retaining shared scale covariance. Inputs: Spectrum/group size/common shifts. Outputs: Detached display.
@@ -408,7 +388,7 @@ bool Session::Recalculate(bool resetView, bool live) {
     fCurrent = false;
     SetStatus("OUT OF DATE: " + result.message);
     RepaintStatus();
-    if(live && Alive(ResultCanvas())) {
+    if(live && CanvasAlive(ResultCanvas())) {
       ResultCanvas()->Modified();
       ResultCanvas()->Update();
     } else Render(resetView);
@@ -434,7 +414,7 @@ bool Session::Recalculate(bool resetView, bool live) {
 // Inputs: Main-thread timer tick. Outputs: Safe update or closed invalid canvas session.
 void Session::Tick() {
   if(fClosed) return;
-  if(fWindow && (!Alive(TotalCanvas()) || !Alive(ResultCanvas()))) { Close(); return; }
+  if(fWindow && (!CanvasAlive(TotalCanvas()) || !CanvasAlive(ResultCanvas()))) { Close(); return; }
   if(fWindow) fWindow->CollectRows();
   SyncView();
   SyncResultView();
@@ -451,7 +431,7 @@ void Session::Close(bool sourceDeleted) {
   if(fFits) fFits->Close();
   if(sourceDeleted) fSource = nullptr;
   for(auto* canvas : {TotalCanvas(), ResultCanvas()})
-    if(Alive(canvas)) canvas->Disconnect(nullptr, &RootController::Instance());
+    if(CanvasAlive(canvas)) canvas->Disconnect(nullptr, &RootController::Instance());
   if(fWindow) fWindow->Detach();
 }
 
@@ -778,7 +758,7 @@ int Session::RebinFactor(bool total) const {
 // Purpose: Move only the addressed plot by ten percent of its visible span. Inputs: Canvas/direction. Outputs: Updated view.
 void Session::Pan(TCanvas* canvas, int direction) {
   auto* display = Display(canvas);
-  if(fClosed || !Alive(canvas) || !display || fGesture) return;
+  if(fClosed || !CanvasAlive(canvas) || !display || fGesture) return;
   TVirtualPad::TContext context(canvas);
   const auto view = ReadView(display);
   const auto* axis = display->GetXaxis();
@@ -793,7 +773,7 @@ void Session::Pan(TCanvas* canvas, int direction) {
 // Purpose: Restore both native axes on one plot. Inputs: Owned canvas. Outputs: Full view and refreshed overlays.
 void Session::Unzoom(TCanvas* canvas) {
   auto* display = Display(canvas);
-  if(fClosed || !Alive(canvas) || !display || fGesture) return;
+  if(fClosed || !CanvasAlive(canvas) || !display || fGesture) return;
   TVirtualPad::TContext context(canvas);
   display->GetXaxis()->UnZoom(); display->GetYaxis()->UnZoom();
   display->SetMinimum(); display->SetMaximum();
@@ -807,7 +787,7 @@ void Session::Unzoom(TCanvas* canvas) {
 // Inputs: Canvas/undo flag. Outputs: Only this plot changes binning; source and gate masks remain unchanged.
 void Session::Rebin(TCanvas* canvas, bool undo) {
   auto* display = Display(canvas);
-  if(fClosed || !Alive(canvas) || !display || fGesture) return;
+  if(fClosed || !CanvasAlive(canvas) || !display || fGesture) return;
   auto& factor = fRebinFactors[fConfig.gateAxis == Axis::X ? 0 : 1][canvas == TotalCanvas() ? 0 : 1];
   if(undo) { if(factor == 1) return; factor /= 2; }
   else { if(display->GetNbinsX() < 2) return; factor *= 2; }
@@ -820,7 +800,7 @@ void Session::Rebin(TCanvas* canvas, bool undo) {
 // Inputs: Optional redraw recalculation. Outputs: Synchronized overlays and shared Y scale.
 bool Session::SyncResultView(bool force) {
   auto* display = Display(ResultCanvas());
-  if(fClosed || !display || !Alive(ResultCanvas())) return false;
+  if(fClosed || !display || !CanvasAlive(ResultCanvas())) return false;
   const auto view = ReadView(display);
   const std::pair<double, double> range{view.low, view.high};
   const std::pair<double, double> stored{display->GetMinimumStored(), display->GetMaximumStored()};
@@ -857,8 +837,8 @@ bool Session::SyncResultView(bool force) {
 // ============== ClearDrawings ==============
 // Purpose: Detach primitives before deleting owned display copies. Inputs: Owned drawings. Outputs: Empty pads.
 void Session::ClearDrawings() {
-  if(Alive(TotalCanvas())) TotalCanvas()->Clear();
-  if(Alive(ResultCanvas())) ResultCanvas()->Clear();
+  if(CanvasAlive(TotalCanvas())) TotalCanvas()->Clear();
+  if(CanvasAlive(ResultCanvas())) ResultCanvas()->Clear();
   fMarkers.clear(); fLegend.reset(); fLeftStatus.reset(); fRightStatus.reset();
   fTotalDisplay.reset(); fEstimateDisplay.reset();
   for(auto& display : fDisplays) display.reset();
@@ -868,7 +848,7 @@ void Session::ClearDrawings() {
 // Purpose: Draw snapshots through isolated copies and preserve native zoom.
 // Inputs: Optional view reset. Outputs: Updated result and gate canvases.
 void Session::Render(bool resetView) {
-  if(fClosed || fGesture || !Alive(TotalCanvas()) || !Alive(ResultCanvas())) return;
+  if(fClosed || fGesture || !CanvasAlive(TotalCanvas()) || !CanvasAlive(ResultCanvas())) return;
   if(!resetView) { SyncView(false); SyncResultView(); }
   else fManualResultY = false;
   const auto range = VisibleRange();
@@ -901,7 +881,7 @@ void Session::Render(bool resetView) {
 // Purpose: Replace only the right-hand plot during native drags.
 // Inputs: Zoom reset flag. Outputs: Synchronized visible layers and report.
 void Session::RenderResult(bool resetView) {
-  if(!Alive(ResultCanvas()) || !Alive(TotalCanvas())) return;
+  if(!CanvasAlive(ResultCanvas()) || !CanvasAlive(TotalCanvas())) return;
   TVirtualPad::TContext context(ResultCanvas());
   const View resultView = resetView ? View{} : ReadView(Display(ResultCanvas()));
   ResultCanvas()->Clear();
@@ -946,7 +926,7 @@ void Session::RenderResult(bool resetView) {
 // Purpose: Mark historical spectra visibly without recreating dragged primitives.
 // Inputs: Current/stale flag. Outputs: Non-pickable status stamps on both pads.
 void Session::RepaintStatus() {
-  if(!fWindow || !Alive(TotalCanvas()) || !Alive(ResultCanvas())) return;
+  if(!fWindow || !CanvasAlive(TotalCanvas()) || !CanvasAlive(ResultCanvas())) return;
   TVirtualPad::TContext context(TotalCanvas());
   if(fRightStatus) TotalCanvas()->GetListOfPrimitives()->Remove(fRightStatus.get());
   if(fLeftStatus) ResultCanvas()->GetListOfPrimitives()->Remove(fLeftStatus.get());
@@ -963,7 +943,7 @@ void Session::RepaintStatus() {
 // ============== DrawMarkers ==============
 // Purpose: Draw stable gate boundaries on the current total view. Inputs: Configuration. Outputs: Owned vertical lines.
 void Session::DrawMarkers() {
-  if(!Alive(TotalCanvas()) || !fTotalDisplay || fConfig.gateAxis != fResult.config.gateAxis) return;
+  if(!CanvasAlive(TotalCanvas()) || !fTotalDisplay || fConfig.gateAxis != fResult.config.gateAxis) return;
   TotalCanvas()->cd();
   std::vector<double> anchors{0.0};
   if(fConfig.background.selection == BackgroundTemplate::ManualRelative) {
@@ -982,7 +962,8 @@ void Session::DrawMarkers() {
         for(const auto& signal : fConfig.gates)
           if(signal.enabled && (signal.low + signal.high) / 2.0 == anchor) { marker.anchorId = signal.id; break; }
       const double x = MarkerEdge(gate, anchor, edge);
-      marker.line = std::make_unique<GateBoundary>(x);
+      marker.line = std::make_unique<RootPluginDetail::VerticalLine>(x);
+      marker.line->SetVertical();
       marker.line->SetUniqueID(kGateMarker);
       marker.line->SetBit(TObject::kMustCleanup);
       marker.line->SetLineColor(GateColor(gate.id));
@@ -999,7 +980,7 @@ void Session::DrawMarkers() {
 // ============== Preview ==============
 // Purpose: Reposition existing boundaries safely during a native drag. Inputs: Settings. Outputs: Marker coordinates.
 void Session::Preview() {
-  if(!Alive(TotalCanvas())) return;
+  if(!CanvasAlive(TotalCanvas())) return;
   TVirtualPad::TContext context(TotalCanvas());
   for(auto& marker : fMarkers) {
     const auto& gates = marker.background ? fConfig.background.gates : fConfig.gates;
@@ -1031,9 +1012,7 @@ void Session::CanvasEvent(TCanvas* canvas, int event, int px, int py, TObject* s
     if(key == kKey_w) { Rebin(canvas, false); return; }
     if(key == kKey_q) { Rebin(canvas, true); return; }
     if(key == kKey_F9) {
-      canvas->SetCrosshair(!canvas->HasCrosshair());
-      canvas->Modified();
-      canvas->Update();
+      RootPluginDetail::ToggleCrosshair(*canvas);
       return;
     }
     if(key == kKey_l) {
@@ -1054,11 +1033,7 @@ void Session::CanvasEvent(TCanvas* canvas, int event, int px, int py, TObject* s
   if(canvas == ResultCanvas()) { SyncResultView(); return; }
   if(!fGesture) SyncView();
   if(fBrowse || !fTotalDisplay) return;
-  const int left = canvas->XtoAbsPixel(canvas->GetUxmin());
-  const int right = canvas->XtoAbsPixel(canvas->GetUxmax());
-  const int top = canvas->YtoAbsPixel(canvas->GetUymax());
-  const int bottom = canvas->YtoAbsPixel(canvas->GetUymin());
-  const bool inPlot = px >= left && px <= right && py >= top && py <= bottom;
+  const bool inPlot = RootPluginDetail::InPlot(*canvas, px, py);
   const double x = canvas->PadtoX(canvas->AbsPixeltoX(px));
   const bool allowed = selected == fTotalDisplay.get() || dynamic_cast<TFrame*>(selected) ||
     (selected && selected->GetUniqueID() == kGateMarker);

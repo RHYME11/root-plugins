@@ -2,6 +2,7 @@
 
 #include <RootPlugins/detail/HistogramSnapshot.h>
 #include <RootPlugins/detail/HistogramPreview.h>
+#include <RootPlugins/detail/PluginCanvas.h>
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -172,9 +173,7 @@ bool PhotoPeakSession::HandleEvent(const PhotoPeakInputEvent& event) {
       case kKey_b: ShowBackground(); break;
       case kKey_o: Unzoom(); break;
       case kKey_F9:
-        fCanvas->SetCrosshair(!fCanvas->HasCrosshair());
-        fCanvas->Modified();
-        fCanvas->Update();
+        RootPluginDetail::ToggleCrosshair(*fCanvas);
         break;
       case kKey_l:
         fPad->SetLogy(!fPad->GetLogy());

@@ -5,7 +5,7 @@
 #include <vector>
 
 #include <TH1.h>
-#include <TLine.h>
+#include <RootPlugins/detail/PluginCanvas.h>
 #include <TList.h>
 #include <TMarker.h>
 #include <TVirtualPad.h>
@@ -15,22 +15,12 @@
 namespace {
 constexpr UInt_t kPhotoPeakMarkerObject = 0x50500001;
 
-class FitRangeLine : public TLine {
+class FitRangeLine : public RootPluginDetail::VerticalLine {
 public:
   // ============== FitRangeLine ==============
   // Purpose: Identify marker ownership. Inputs: Target, boundary and X position. Outputs: Layer-owned line.
   FitRangeLine(TH1* target, int bound, double x)
-    : TLine(x, 0.0, x, 0.0), histogram(target), boundary(bound) {}
-
-  // ============== Paint ==============
-  // Purpose: Span the current histogram frame on both Y scales.
-  // Inputs: ROOT draw option and current pad. Outputs: Painted range boundary.
-  void Paint(Option_t* option) override {
-    if(!gPad) return;
-    SetY1(gPad->PadtoY(gPad->GetUymin()));
-    SetY2(gPad->PadtoY(gPad->GetUymax()));
-    TLine::Paint(option);
-  }
+    : VerticalLine(x), histogram(target), boundary(bound) {}
 
   TH1* histogram;
   int boundary;

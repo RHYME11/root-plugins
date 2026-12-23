@@ -39,14 +39,7 @@ constexpr const char* kController = "PhotoPeakRootController";
 constexpr const char* kCanvasEvent = "ProcessedEvent(Int_t,Int_t,Int_t,TObject*)";
 constexpr const char* kGuiEvent = "ProcessedEvent(Event_t*,Window_t)";
 
-// ============== CanvasAlive ==============
-// Purpose: Test canvas identity without dereferencing a possibly deleted pointer.
-// Inputs: Borrowed canvas.
-// Outputs: True while registered with ROOT.
-bool CanvasAlive(TCanvas* canvas) {
-  return gROOT && gROOT->GetListOfCanvases() &&
-    gROOT->GetListOfCanvases()->FindObject(canvas);
-}
+using RootPluginDetail::CanvasAlive;
 
 // ============== IsPlotObject ==============
 // Purpose: Preserve native axis and unrelated object interaction.
@@ -134,12 +127,7 @@ public:
   std::string error;
   bool eventsConnected = false;
   bool guiConnected = false;
-  TCanvas* arrowCanvas = nullptr;
-  UInt_t arrowKey = 0;
-  TCanvas* escapeCanvas = nullptr;
-  TCanvas* rangeCanvas = nullptr;
-  TCanvas* fallbackCanvas = nullptr;
-  int fallbackKey = 0;
+  RootPluginDetail::PendingKeys keys;
 };
 
 // ============== PhotoPeakRootController::Instance ==============
@@ -358,8 +346,8 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
   auto* session = fImpl->active;
   if(!session || session->Pad() != pad || !session->ValidateTarget())
     return;
-  if(event == kButton1Up && fImpl->escapeCanvas == canvas) {
-    fImpl->escapeCanvas = nullptr;
+  if(event == kButton1Up && fImpl->keys.escapeCanvas == canvas) {
+    fImpl->keys.escapeCanvas = nullptr;
     session->SetInteraction(PhotoPeakInteraction::Browse);
   }
   switch(event) {
@@ -374,7 +362,7 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
     case kKeyPress:
       break;
     case kArrowKeyPress:
-      if(fImpl->arrowCanvas != canvas || !fImpl->arrowKey)
+      if(fImpl->keys.arrowCanvas != canvas || !fImpl->keys.arrowKey)
         return;
       break;
     default:
@@ -382,15 +370,15 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
   }
   PhotoPeakInputEvent input;
   input.type = event;
-  input.code = event == kKeyPress ? (py ? py : px) : static_cast<int>(fImpl->arrowKey);
-  if(event == kKeyPress && input.code == fImpl->fallbackKey && fImpl->fallbackCanvas == canvas) {
-    fImpl->fallbackCanvas = nullptr;
+  input.code = event == kKeyPress ? (py ? py : px) : static_cast<int>(fImpl->keys.arrowKey);
+  if(event == kKeyPress && input.code == fImpl->keys.fallbackKey && fImpl->keys.fallbackCanvas == canvas) {
+    fImpl->keys.fallbackCanvas = nullptr;
     return;
   }
-  if(event == kKeyPress && fImpl->rangeCanvas == canvas &&
+  if(event == kKeyPress && fImpl->keys.rangeCanvas == canvas &&
      (input.code == kKey_e || input.code == kKey_E)) {
     input.code = kKey_E;
-    fImpl->rangeCanvas = nullptr;
+    fImpl->keys.rangeCanvas = nullptr;
   }
   // Keep the new preview current when the user next types a ROOT command.
   if(input.type == kKeyPress && input.code == kKey_x) {
@@ -400,11 +388,7 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
   TVirtualPad::TContext context(pad);
   input.px = px;
   input.x = pad->PadtoX(pad->AbsPixeltoX(px));
-  const int left = pad->XtoAbsPixel(pad->GetUxmin());
-  const int right = pad->XtoAbsPixel(pad->GetUxmax());
-  const int top = pad->YtoAbsPixel(pad->GetUymax());
-  const int bottom = pad->YtoAbsPixel(pad->GetUymin());
-  input.inPlot = px >= left && px <= right && py >= top && py <= bottom;
+  input.inPlot = RootPluginDetail::InPlot(*pad, px, py);
   if(input.type == kKeyPress && input.code == kKey_E) {
     if(gROOT->IsBatch() || session->State().fitting)
       return;
@@ -439,40 +423,30 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
 // Inputs: Native GUI event and optional modal-window identity.
 // Outputs: Key identity or one fallback toggle for the owning canvas container.
 void PhotoPeakRootController::OnGuiEvent(Event_t* event, Window_t modal) {
-  fImpl->arrowCanvas = nullptr;
-  fImpl->arrowKey = 0;
-  fImpl->escapeCanvas = nullptr;
-  fImpl->rangeCanvas = nullptr;
-  fImpl->fallbackCanvas = nullptr;
+  fImpl->keys = {};
   if(!event || event->fType != kGKeyPress || !gVirtualX)
     return;
-  UInt_t keysym = 0;
-  char text[8] = {};
-  gVirtualX->LookupString(event, text, sizeof(text), keysym);
-  // Some ROOT Cocoa versions report NSF9FunctionKey as F8 in LookupString.
-  const bool cocoaF9 = keysym == kKey_F8 && event->fCode == 0xf70c && gVirtualX->InheritsFrom("TGCocoa");
+  const auto [keysym, cocoaF9, axisRange] = RootPluginDetail::DecodeKey(*event);
   const bool viewKey = keysym == kKey_x || keysym == kKey_l || keysym == kKey_F9 || cocoaF9;
-  const bool axisRange = keysym == kKey_E || (keysym == kKey_e && (event->fState & kKeyShiftMask));
   if(keysym != kKey_Left && keysym != kKey_Right && keysym != kKey_Escape && !viewKey && !axisRange)
     return;
   for(TCanvas* canvas : fImpl->canvases) {
-    if(CanvasAlive(canvas) && canvas->GetCanvasID() >= 0 &&
-       gVirtualX->GetWindowID(canvas->GetCanvasID()) == event->fWindow) {
+    if(CanvasAlive(canvas) && RootPluginDetail::ReceivesKey(*canvas, *event)) {
       if(axisRange)
-        fImpl->rangeCanvas = canvas;
+        fImpl->keys.rangeCanvas = canvas;
       else if(keysym == kKey_Escape)
-        fImpl->escapeCanvas = canvas;
+        fImpl->keys.escapeCanvas = canvas;
       else if(viewKey) {
         auto* session = fImpl->active;
         if(!modal && session && session->Canvas() == canvas &&
            (cocoaF9 || !canvas->GetSelected() || !canvas->GetSelectedPad())) {
-          fImpl->fallbackCanvas = canvas;
-          fImpl->fallbackKey = static_cast<int>(keysym);
-          session->HandleEvent({kKeyPress, cocoaF9 ? kKey_F9 : fImpl->fallbackKey});
+          fImpl->keys.fallbackCanvas = canvas;
+          fImpl->keys.fallbackKey = static_cast<int>(keysym);
+          session->HandleEvent({kKeyPress, cocoaF9 ? kKey_F9 : fImpl->keys.fallbackKey});
         }
       } else {
-        fImpl->arrowCanvas = canvas;
-        fImpl->arrowKey = keysym;
+        fImpl->keys.arrowCanvas = canvas;
+        fImpl->keys.arrowKey = keysym;
       }
       return;
     }
@@ -485,8 +459,8 @@ void PhotoPeakRootController::OnGuiEvent(Event_t* event, Window_t modal) {
 // Outputs: Closed sessions without accessing destroyed pad primitives.
 void PhotoPeakRootController::OnCanvasClosed() {
   auto* canvas = static_cast<TCanvas*>(gTQSender);
-  if(fImpl->fallbackCanvas == canvas)
-    fImpl->fallbackCanvas = nullptr;
+  if(fImpl->keys.fallbackCanvas == canvas)
+    fImpl->keys.fallbackCanvas = nullptr;
   for(const auto& session : fImpl->sessions) {
     if(session->Canvas() == canvas)
       session->DetachTarget();
@@ -551,10 +525,7 @@ void PhotoPeakRootController::Poll(bool stopIfIdle) {
     if(fImpl->guiConnected && gClient)
       gClient->Disconnect(kGuiEvent, this);
     fImpl->guiConnected = false;
-    fImpl->arrowCanvas = nullptr;
-    fImpl->arrowKey = 0;
-    fImpl->rangeCanvas = nullptr;
-    fImpl->fallbackCanvas = nullptr;
+    fImpl->keys = {};
   }
 }
 

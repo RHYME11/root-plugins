@@ -1,4 +1,5 @@
 #include "MatrixGatePhotoPeakBridge.h"
+#include <RootPlugins/detail/PluginCanvas.h>
 #include <RootPlugins/detail/RootObjectName.h>
 
 #include <algorithm>
@@ -21,9 +22,7 @@ namespace {
 // Purpose: Locate this library for optional sibling loading. Inputs: None. Outputs: In-library symbol address.
 void BridgeAnchor() {}
 
-// ============== Alive ==============
-// Purpose: Test native canvas registration before use. Inputs: Borrowed canvas. Outputs: Liveness.
-bool Alive(TCanvas* canvas) { return canvas && gROOT && gROOT->GetListOfCanvases()->FindObject(canvas); }
+using RootPluginDetail::CanvasAlive;
 
 // ============== CloneSnapshot ==============
 // Purpose: Own a detached histogram with no fit artifacts. Inputs: Spectrum/name. Outputs: Snapshot copy.
@@ -126,13 +125,13 @@ TCanvas* PhotoPeakBridge::Open(const std::string& key, const std::string& title,
     fFits.push_back(std::move(fit)); found = std::prev(fFits.end());
   }
   auto& fit = **found;
-  if(Alive(fit.canvas) && (!fit.spectrum || !fit.canvas->GetListOfPrimitives()->FindObject(fit.spectrum.get()))) {
+  if(CanvasAlive(fit.canvas) && (!fit.spectrum || !fit.canvas->GetListOfPrimitives()->FindObject(fit.spectrum.get()))) {
     fApi->stop(fit.canvas);
     auto* old = fit.canvas; fit.canvas = nullptr;
     context.PadDeleted(old);
     old->Clear(); delete old;
   }
-  if(!Alive(fit.canvas)) {
+  if(!CanvasAlive(fit.canvas)) {
     if(fit.canvas) { auto* old = fit.canvas; fit.canvas = nullptr; context.PadDeleted(old); delete old; }
     fit.stamp.reset();
     static unsigned long serial = 0;
@@ -154,7 +153,7 @@ TCanvas* PhotoPeakBridge::Open(const std::string& key, const std::string& title,
 // ============== MarkStale ==============
 // Purpose: Preserve old snapshot contents while marking its fit obsolete. Inputs: Context/reason. Outputs: Visible stale state.
 void PhotoPeakBridge::MarkStale(Context& fit, const std::string& reason) {
-  if(fit.stale || !Alive(fit.canvas)) return;
+  if(fit.stale || !CanvasAlive(fit.canvas)) return;
   fit.stale = true;
   fApi->invalidate(fit.canvas, reason.c_str());
   fit.canvas->SetTitle(("OUT OF DATE | " + fit.title).c_str());

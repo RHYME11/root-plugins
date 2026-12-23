@@ -2,6 +2,7 @@
 #include <MatrixGate/MatrixGateRoot.h>
 
 #include "MatrixGateSession.h"
+#include <RootPlugins/detail/PluginCanvas.h>
 #include "MatrixGateWindow.h"
 
 #include <algorithm>
@@ -51,12 +52,7 @@ public:
   bool polling = false;
   bool guiConnected = false;
   bool modalActive = false;
-  TCanvas* arrowCanvas = nullptr;
-  UInt_t arrowKey = 0;
-  TCanvas* rangeCanvas = nullptr;
-  TCanvas* escapeCanvas = nullptr;
-  TCanvas* fallbackCanvas = nullptr;
-  int fallbackKey = 0;
+  RootPluginDetail::PendingKeys keys;
 };
 
 // ============== Instance ==============
@@ -141,9 +137,7 @@ void RootController::StopAll() {
   fImpl->timer.TurnOff();
   if(fImpl->guiConnected && gClient) gClient->Disconnect(kGuiEvent, this);
   fImpl->guiConnected = false;
-  fImpl->arrowCanvas = fImpl->rangeCanvas = fImpl->escapeCanvas = nullptr;
-  fImpl->arrowKey = 0;
-  fImpl->fallbackCanvas = nullptr; fImpl->fallbackKey = 0;
+  fImpl->keys = {};
 }
 
 // ============== LastError ==============
@@ -164,21 +158,21 @@ void RootController::OnCanvasEvent(Int_t event, Int_t px, Int_t py, TObject* sel
   if(!owner) return;
   if(event == kButton1Down || event == kButton1Shift || event == kButton1Double) owner->Activate(canvas);
   if(event == kArrowKeyPress) {
-    if(fImpl->arrowCanvas != canvas || !fImpl->arrowKey) return;
-    py = static_cast<int>(fImpl->arrowKey);
-    fImpl->arrowCanvas = nullptr; fImpl->arrowKey = 0;
+    if(fImpl->keys.arrowCanvas != canvas || !fImpl->keys.arrowKey) return;
+    py = static_cast<int>(fImpl->keys.arrowKey);
+    fImpl->keys.arrowCanvas = nullptr; fImpl->keys.arrowKey = 0;
   }
-  if(event == kButton1Up && fImpl->escapeCanvas == canvas) {
-    fImpl->escapeCanvas = nullptr;
+  if(event == kButton1Up && fImpl->keys.escapeCanvas == canvas) {
+    fImpl->keys.escapeCanvas = nullptr;
     owner->SetBrowse(true); return;
   }
   int key = event == kKeyPress ? (py ? py : px) : 0;
-  if(event == kKeyPress && fImpl->rangeCanvas == canvas && (key == kKey_e || key == kKey_E)) {
-    key = kKey_E; fImpl->rangeCanvas = nullptr;
+  if(event == kKeyPress && fImpl->keys.rangeCanvas == canvas && (key == kKey_e || key == kKey_E)) {
+    key = kKey_E; fImpl->keys.rangeCanvas = nullptr;
   }
   if(event == kKeyPress) {
-    const bool sameKey = key == fImpl->fallbackKey || (key == kKey_e && fImpl->fallbackKey == kKey_E);
-    if(fImpl->fallbackCanvas == canvas && sameKey) { fImpl->fallbackCanvas = nullptr; return; }
+    const bool sameKey = key == fImpl->keys.fallbackKey || (key == kKey_e && fImpl->keys.fallbackKey == kKey_E);
+    if(fImpl->keys.fallbackCanvas == canvas && sameKey) { fImpl->keys.fallbackCanvas = nullptr; return; }
     HandleKey(owner, canvas, key); return;
   }
   owner->CanvasEvent(canvas, event, px, py, selected);
@@ -214,23 +208,15 @@ void RootController::HandleKey(Session* owner, TCanvas* canvas, int key) {
 // Purpose: Resolve native plot keys and Shift+E only for the canvas window receiving the key.
 // Inputs: Native event/window. Outputs: One matching canvas key identity; text entries remain native.
 void RootController::OnGuiEvent(Event_t* event, Window_t) {
-  fImpl->arrowCanvas = fImpl->rangeCanvas = fImpl->escapeCanvas = nullptr;
-  fImpl->arrowKey = 0;
-  fImpl->fallbackCanvas = nullptr; fImpl->fallbackKey = 0;
+  fImpl->keys = {};
   if(!event || event->fType != kGKeyPress || !gVirtualX || fImpl->modalActive) return;
-  UInt_t key = 0;
-  char text[8] = {};
-  gVirtualX->LookupString(event, text, sizeof(text), key);
-  const bool range = key == kKey_E || (key == kKey_e && (event->fState & kKeyShiftMask));
-  // Some ROOT Cocoa versions report NSF9FunctionKey as F8 in LookupString.
-  const bool cocoaF9 = key == kKey_F8 && event->fCode == 0xf70c && gVirtualX->InheritsFrom("TGCocoa");
+  const auto [key, cocoaF9, range] = RootPluginDetail::DecodeKey(*event);
   const bool viewKey = key == kKey_o || key == kKey_w || key == kKey_q ||
     key == kKey_f || key == kKey_x || key == kKey_l || key == kKey_F9 || cocoaF9;
   if(key != kKey_Left && key != kKey_Right && key != kKey_Escape && !range && !viewKey) return;
   for(const auto& session : fImpl->sessions) if(!session->Closed()) {
     for(auto* canvas : {session->TotalCanvas(), session->ResultCanvas()}) {
-      if(canvas && canvas->GetCanvasID() >= 0 &&
-        gVirtualX->GetWindowID(canvas->GetCanvasID()) == event->fWindow) {
+      if(canvas && RootPluginDetail::ReceivesKey(*canvas, *event)) {
         if(cocoaF9) {
           HandleKey(session.get(), canvas, kKey_F9);
           return;
@@ -238,10 +224,10 @@ void RootController::OnGuiEvent(Event_t* event, Window_t) {
         if((viewKey || range) && (!canvas->GetSelected() || !canvas->GetSelectedPad())) {
           const int normalized = range ? kKey_E : static_cast<int>(key);
           HandleKey(session.get(), canvas, normalized);
-          fImpl->fallbackCanvas = canvas; fImpl->fallbackKey = normalized;
-        } else if(range) fImpl->rangeCanvas = canvas;
-        else if(key == kKey_Escape) fImpl->escapeCanvas = canvas;
-        else if(!viewKey) { fImpl->arrowCanvas = canvas; fImpl->arrowKey = key; }
+          fImpl->keys.fallbackCanvas = canvas; fImpl->keys.fallbackKey = normalized;
+        } else if(range) fImpl->keys.rangeCanvas = canvas;
+        else if(key == kKey_Escape) fImpl->keys.escapeCanvas = canvas;
+        else if(!viewKey) { fImpl->keys.arrowCanvas = canvas; fImpl->keys.arrowKey = key; }
         return;
       }
     }
@@ -268,9 +254,7 @@ void RootController::Poll() {
     fImpl->timer.TurnOff();
     if(fImpl->guiConnected && gClient) gClient->Disconnect(kGuiEvent, this);
     fImpl->guiConnected = false;
-    fImpl->arrowCanvas = fImpl->rangeCanvas = fImpl->escapeCanvas = nullptr;
-    fImpl->arrowKey = 0;
-    fImpl->fallbackCanvas = nullptr; fImpl->fallbackKey = 0;
+    fImpl->keys = {};
   }
   fImpl->polling = false;
 }
