@@ -469,7 +469,9 @@ void PhotoPeakRootController::OnCanvasClosed() {
 void PhotoPeakRootController::RecursiveRemove(TObject* object) {
   fImpl->remembered.erase(dynamic_cast<TVirtualPad*>(object));
   if(object == fImpl->border.get()) fImpl->border.release();
+  if(object == fImpl->parkedWindow.get()) fImpl->parkedWindow.release();
   for(const auto& session : fImpl->sessions) {
+    if(object == session->fWindow.get()) session->fWindow.release();
     if(session->IsClosed())
       continue;
     if(object == session->Canvas() || object == session->Pad())

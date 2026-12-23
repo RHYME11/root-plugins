@@ -268,6 +268,8 @@ public:
 PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
   : TGMainFrame(gClient->GetRoot(), 480, 700), fImpl(std::make_unique<Impl>()) {
   fImpl->session = session;
+  // TGClient may delete a hidden editor before the controller shuts down.
+  SetBit(TObject::kMustCleanup);
   SetWindowName("PhotoPeakFit - Controls");
   SetCleanup(kDeepCleanup);
   auto addButton = [&](TGCompositeFrame* parent, const char* text, int id) {
