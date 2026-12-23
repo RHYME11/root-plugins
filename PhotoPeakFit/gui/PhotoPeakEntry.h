@@ -20,10 +20,16 @@ public:
     SetDefaultSize(100, 24);
   }
 
+  // ============== FormatNumber ==============
+  // Purpose: Match the editor's display precision. Inputs: Number. Outputs: Field text.
+  static TString FormatNumber(double value) {
+    return TString::Format("%.12g", value);
+  }
+
   // ============== SetNumber ==============
   // Purpose: Render a committed number. Inputs: Value. Outputs: Text without edit messages.
   void SetNumber(double value) {
-    SetText(TString::Format("%.12g", value), false);
+    SetText(FormatNumber(value), false);
   }
 
   // ============== Read ==============

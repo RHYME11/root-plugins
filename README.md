@@ -36,7 +36,9 @@ Start once, then click the spectrum in any ordinary native canvas or subpad, inc
 
 In **Pick peaks** mode, click an existing peak marker on the spectrum to select it, then press lowercase `d` to delete only that peak. The `Delete` key does the same thing.
 
-For a multi-peak fit, enabling **Relative FWHM** initializes each reference width using `sqrt(F² + G²(centroid/1000) + H²(centroid/1000)²)` in histogram-axis units. The **Peaks** tab starts with the RadWare defaults `F = 3`, `G = 2`, and `H = 0` each time the mode becomes active. Edit these values for new peaks, or click **Recalculate peak widths** to apply them to all existing peaks at their current centroids.
+For a multi-peak fit, enabling **Relative FWHM** initializes each reference width using `sqrt(F² + G²(centroid/1000) + H²(centroid/1000)²)` in histogram-axis units. The **Peaks** tab starts with the RadWare defaults `F = 3`, `G = 2`, and `H = 0` each time the mode becomes active.
+
+As you edit **F**, **G**, or **H**, the selected peak’s **FWHM** previews the new width immediately. Press Enter or leave the field to update all peaks at their current centroids. Use **Recalculate peak widths** to reapply the same coefficients after moving peaks.
 
 **WSCALE** multiplies all reference widths during fitting. It starts at `1` with default bounds of `0.1` to `10`. A value of `0.8` makes every peak 20% narrower. Choose **Limited** on the **Shape** tab to set custom positive bounds.
 

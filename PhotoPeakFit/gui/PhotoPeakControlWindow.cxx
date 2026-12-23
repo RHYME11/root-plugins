@@ -35,6 +35,9 @@
 
 namespace {
 enum ControlId {
+  kWidthF = 20,
+  kWidthG,
+  kWidthH,
   kLayer = 800,
   kCopyPrevious,
   kFit = 100,
@@ -78,6 +81,8 @@ enum ControlId {
   kBackSmoothing15,
   kBackCompton
 };
+
+constexpr const char* kWidthLabels[] = {"F", "G", "H"};
 
 struct BackgroundOption {
   int id;
@@ -214,6 +219,45 @@ public:
   bool refreshing = false;
   bool committing = false;
   int activeTab = 0;
+
+  // ============== ReadWidthCurve ==============
+  // Purpose: Parse the same coefficients for preview and commit.
+  // Inputs: F, G, H entries. Outputs: Updated configuration or an input error.
+  bool ReadWidthCurve(PhotoPeakFitConfig& config, std::string& error) const {
+    for(std::size_t i = 0; i < widthEntries.size(); ++i) {
+      // Display rounding alone must not reset fitted widths on unrelated edits.
+      auto& value = config.relativeWidth[i];
+      if(PhotoPeakEntry::FormatNumber(value) == widthEntries[i]->GetText())
+        continue;
+      if(!widthEntries[i]->Read(value, kWidthLabels[i], error))
+        return false;
+    }
+    return true;
+  }
+
+  // ============== PreviewWidth ==============
+  // Purpose: Show the selected peak's draft width without rewriting the active entry.
+  // Inputs: Coefficient text and selected peak. Outputs: Read-only FWHM field.
+  void PreviewWidth() {
+    const auto& request = session->State().request;
+    if(!request.config.relativeFwhm || request.peaks.size() < 2)
+      return;
+    for(const auto& peak : request.peaks) {
+      if(peak.id != editedPeak)
+        continue;
+      auto config = request.config;
+      auto width = peak.fwhm;
+      std::string error;
+      if(ReadWidthCurve(config, error) && config.relativeWidth != request.config.relativeWidth) {
+        const auto [f, g, h] = config.relativeWidth;
+        const double value = config.StartingFwhm(peak.centroid.value, request.peaks.size());
+        if(f > 0 && g >= 0 && h >= 0 && std::isfinite(value))
+          width.value = value;
+      }
+      peakRows[2]->Set(width);
+      return;
+    }
+  }
 };
 
 // ============== PhotoPeakControlWindow::PhotoPeakControlWindow ==============
@@ -306,9 +350,8 @@ PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
   fImpl->widthCurve = new TGGroupFrame(peaks,
     "Starting FWHM = sqrt(F^2 + G^2(centroid/1000) + H^2(centroid/1000)^2)");
   auto* coefficients = new TGHorizontalFrame(fImpl->widthCurve);
-  const char* widthLabels[] = {"F", "G", "H"};
   for(int index = 0; index < 3; ++index) {
-    fImpl->widthEntries[index] = addEntry(coefficients, widthLabels[index], 20 + index);
+    fImpl->widthEntries[index] = addEntry(coefficients, kWidthLabels[index], kWidthF + index);
     fImpl->widthEntries[index]->SetDefaultSize(55, 24);
   }
   fImpl->widthCurve->AddFrame(coefficients, new TGLayoutHints(kLHintsExpandX));
@@ -408,14 +451,17 @@ bool PhotoPeakControlWindow::CommitEdits() {
   if(!fImpl->dirty)
     return true;
   fImpl->committing = true;
-  auto request = fImpl->session->State().request;
+  const auto& current = fImpl->session->State().request;
+  auto request = current;
+  const bool sharedWidths = request.config.relativeFwhm && request.peaks.size() > 1;
   std::string error;
   bool valid = fImpl->rangeLow->Read(request.fitLow, "Fit low", error) &&
     fImpl->rangeHigh->Read(request.fitHigh, "Fit high", error);
   for(auto& peak : request.peaks) {
     if(peak.id == fImpl->editedPeak && valid)
       valid = fImpl->peakRows[0]->Get(peak.centroid, error) &&
-        fImpl->peakRows[1]->Get(peak.height, error) && fImpl->peakRows[2]->Get(peak.fwhm, error);
+        fImpl->peakRows[1]->Get(peak.height, error) &&
+        (sharedWidths || fImpl->peakRows[2]->Get(peak.fwhm, error));
   }
   const int parameterMap[] = {kPhotoPeakR, kPhotoPeakBeta, kPhotoPeakStep, kPhotoPeakA, kPhotoPeakB, kPhotoPeakC};
   for(int index = 0; index < 6 && valid; ++index)
@@ -426,11 +472,8 @@ bool PhotoPeakControlWindow::CommitEdits() {
   const bool enablingWidths = relativeFwhm && !request.config.relativeFwhm;
   if(enablingWidths)
     request.config.relativeWidth = PhotoPeakFitConfig::defaultRelativeWidth;
-  else if(relativeFwhm && request.peaks.size() > 1) {
-    const char* names[] = {"F", "G", "H"};
-    for(int index = 0; index < 3 && valid; ++index)
-      valid = fImpl->widthEntries[index]->Read(request.config.relativeWidth[index], names[index], error);
-  }
+  else if(valid && relativeFwhm && sharedWidths)
+    valid = fImpl->ReadWidthCurve(request.config, error);
   double iterations = 0;
   if(valid)
     valid = fImpl->backgroundIterations->Read(iterations, "Background iterations", error) &&
@@ -449,7 +492,7 @@ bool PhotoPeakControlWindow::CommitEdits() {
     request.config.relativePosition = fImpl->relativePosition->IsOn() ||
       fImpl->relativePosition->IsDisabledAndSelected();
     request.config.relativeFwhm = relativeFwhm;
-    if(enablingWidths)
+    if(enablingWidths || request.config.relativeWidth != current.config.relativeWidth)
       request.RecalculateRelativeWidths();
     valid = fImpl->session->ReplaceRequest(request);
   } else {
@@ -471,6 +514,8 @@ Bool_t PhotoPeakControlWindow::ProcessMessage(Long_t message, Long_t parameter1,
   if(GET_MSG(message) == kC_TEXTENTRY) {
     if(GET_SUBMSG(message) == kTE_TEXTCHANGED) {
       fImpl->dirty = true;
+      if(parameter1 >= kWidthF && parameter1 <= kWidthH)
+        fImpl->PreviewWidth();
       fImpl->session->SetStatus("Unapplied edits. Enter, Apply or a canvas action validates the input.");
     } else if(GET_SUBMSG(message) == kTE_ENTER || GET_SUBMSG(message) == kTE_TAB) {
       CommitEdits();
