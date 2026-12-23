@@ -1,5 +1,5 @@
-#include "HistogramPreview.h"
-#include "RootObjectName.h"
+#include <RootPlugins/detail/HistogramPreview.h>
+#include <RootPlugins/detail/RootObjectName.h>
 #include <RootPlugins/HistogramPrompt.h>
 #include <TCanvas.h>
 #include <TInterpreter.h>

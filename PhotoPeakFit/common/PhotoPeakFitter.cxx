@@ -1,5 +1,5 @@
 #include <PhotoPeakFit/PhotoPeakFitter.h>
-#include "../../common/RootObjectName.h"
+#include <RootPlugins/detail/RootObjectName.h>
 
 #include <algorithm>
 #include <cmath>

@@ -37,7 +37,7 @@ function(register_root_plugin plugin stem)
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     PRIVATE common gui session
   )
-  target_link_libraries(${plugin} PRIVATE RootPluginHistogram PUBLIC
+  target_link_libraries(${plugin} PUBLIC $<BUILD_INTERFACE:RootPluginHistogram>
     ROOT::Core ROOT::RIO ROOT::Hist ROOT::Graf ROOT::Gpad ROOT::Gui
     ROOT::Matrix ROOT::MathCore ROOT::Spectrum
   )

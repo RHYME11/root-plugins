@@ -1,13 +1,13 @@
 #include "MatrixGateSession.h"
-#include "../../common/RootObjectName.h"
+#include <RootPlugins/detail/RootObjectName.h>
 #include "MatrixGateWindow.h"
 #include "MatrixGatePhotoPeakBridge.h"
 #include "MatrixGateProjection.h"
 #include <MatrixGate/MatrixGateRoot.h>
 #include <MatrixGate/detail/MatrixGateRootController.h>
 
-#include "../../common/HistogramSnapshot.h"
-#include "../../common/HistogramPreview.h"
+#include <RootPlugins/detail/HistogramSnapshot.h>
+#include <RootPlugins/detail/HistogramPreview.h>
 #include <algorithm>
 #include <cmath>
 #include <limits>

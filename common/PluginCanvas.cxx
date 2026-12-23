@@ -1,4 +1,4 @@
-#include "PluginCanvas.h"
+#include <RootPlugins/detail/PluginCanvas.h>
 #include <set>
 #include <TCanvas.h>
 #include <TList.h>

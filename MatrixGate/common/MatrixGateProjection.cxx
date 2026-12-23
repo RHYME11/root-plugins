@@ -1,5 +1,5 @@
 #include "MatrixGateProjection.h"
-#include "../../common/RootObjectName.h"
+#include <RootPlugins/detail/RootObjectName.h>
 #include "MatrixGateBackground.h"
 
 #include <algorithm>

@@ -1,6 +1,6 @@
 #include "MatrixGateWindow.h"
-#include "../../common/PluginCanvas.h"
-#include "../../common/RootObjectName.h"
+#include <RootPlugins/detail/PluginCanvas.h>
+#include <RootPlugins/detail/RootObjectName.h>
 #include "MatrixGateSession.h"
 #include "MatrixGateProjection.h"
 #include "MatrixGateReportView.h"

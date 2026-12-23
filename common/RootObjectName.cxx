@@ -1,4 +1,4 @@
-#include "RootObjectName.h"
+#include <RootPlugins/detail/RootObjectName.h>
 
 #include <TDirectory.h>
 #include <TList.h>

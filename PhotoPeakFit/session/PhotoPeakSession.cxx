@@ -1,7 +1,7 @@
 #include <PhotoPeakFit/PhotoPeakSession.h>
 
-#include "../../common/HistogramSnapshot.h"
-#include "../../common/HistogramPreview.h"
+#include <RootPlugins/detail/HistogramSnapshot.h>
+#include <RootPlugins/detail/HistogramPreview.h>
 #include <algorithm>
 #include <cmath>
 #include <set>

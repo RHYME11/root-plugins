@@ -5,7 +5,7 @@
 
 #include <PhotoPeakFit/detail/PhotoPeakRootController.h>
 #include "PhotoPeakTarget.h"
-#include "../../common/PluginCanvas.h"
+#include <RootPlugins/detail/PluginCanvas.h>
 
 #include <algorithm>
 #include <functional>
