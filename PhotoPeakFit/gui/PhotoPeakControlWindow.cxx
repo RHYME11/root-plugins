@@ -1,3 +1,4 @@
+#include "PhotoPeakParameterLayout.h"
 #include <PhotoPeakFit/PhotoPeakControlWindow.h>
 
 #include <algorithm>
@@ -212,7 +213,7 @@ public:
   TGTextButton* disableBackground = nullptr;
   std::unique_ptr<TGPopupMenu> backgroundOptionMenu;
   std::array<std::unique_ptr<PhotoPeakParameterRow>, 3> peakRows;
-  std::array<std::unique_ptr<PhotoPeakParameterRow>, 7> globals;
+  std::array<std::unique_ptr<PhotoPeakParameterRow>, PeakLayout::peakBase> globals;
   std::array<TGTextButton*, 2> tools{};
   PhotoPeakResultView* results = nullptr;
   std::uint64_t editedPeak = 0;
@@ -363,9 +364,11 @@ PhotoPeakControlWindow::PhotoPeakControlWindow(PhotoPeakSession* session)
   auto* shape = fImpl->tabs->AddTab("Shape");
   auto* shapeLabel = new TGLabel(shape, "Global parameters: Value / Mode");
   shape->AddFrame(shapeLabel, new TGLayoutHints(kLHintsLeft, 6, 4, 5, 4));
-  const char* globalNames[] = {"R", "BETA", "STEP", "A", "B", "C", "WSCALE"};
-  for(int index = 0; index < 7; ++index)
-    fImpl->globals[index] = std::make_unique<PhotoPeakParameterRow>(shape, globalNames[index], 300 + index * 10, this);
+  for(int index = 0; index < PeakLayout::peakBase; ++index) {
+    const int param = index == PeakLayout::widthScaleIndex ? index : PeakLayout::globalOrder[index];
+    fImpl->globals[index] = std::make_unique<PhotoPeakParameterRow>(shape,
+      PeakLayout::names[param], 300 + index * 10, this);
+  }
   fImpl->activeParameters = new TGLabel(shape, "");
   fImpl->activeParameters->SetWrapLength(440);
   fImpl->activeParameters->SetTextJustify(kTextLeft);
@@ -464,11 +467,10 @@ bool PhotoPeakControlWindow::CommitEdits() {
         fImpl->peakRows[1]->Get(peak.height, error) &&
         (sharedWidths || fImpl->peakRows[2]->Get(peak.fwhm, error));
   }
-  const int parameterMap[] = {kPhotoPeakR, kPhotoPeakBeta, kPhotoPeakStep, kPhotoPeakA, kPhotoPeakB, kPhotoPeakC};
-  for(int index = 0; index < 6 && valid; ++index)
-    valid = fImpl->globals[index]->Get(request.config.global[parameterMap[index]], error);
+  for(int index = 0; index < PeakLayout::widthScaleIndex && valid; ++index)
+    valid = fImpl->globals[index]->Get(request.config.global[PeakLayout::globalOrder[index]], error);
   if(valid)
-    valid = fImpl->globals[6]->Get(request.config.widthScale, error);
+    valid = fImpl->globals.back()->Get(request.config.widthScale, error);
   const bool relativeFwhm = fImpl->relativeFwhm->IsOn() || fImpl->relativeFwhm->IsDisabledAndSelected();
   const bool enablingWidths = relativeFwhm && !request.config.relativeFwhm;
   if(enablingWidths)
@@ -723,16 +725,16 @@ void PhotoPeakControlWindow::Refresh(bool discardEdits) {
       fImpl->relativePosition->SetDisabledAndSelected(request.config.relativePosition);
       fImpl->relativeFwhm->SetDisabledAndSelected(request.config.relativeFwhm);
     }
-    const int parameterMap[] = {kPhotoPeakR, kPhotoPeakBeta, kPhotoPeakStep, kPhotoPeakA, kPhotoPeakB, kPhotoPeakC};
-    for(int index = 0; index < 6; ++index) {
-      fImpl->globals[index]->Set(request.config.global[parameterMap[index]]);
-      const bool disabled = lowStat && (index < 3 || index == 5);
-      const bool noTail = index == 1 && request.config.global[kPhotoPeakR].mode == PhotoPeakParameterMode::Fixed &&
+    for(int index = 0; index < PeakLayout::widthScaleIndex; ++index) {
+      const auto param = PeakLayout::globalOrder[index];
+      fImpl->globals[index]->Set(request.config.global[param]);
+      const bool disabled = lowStat && param != kPhotoPeakA && param != kPhotoPeakB;
+      const bool noTail = param == kPhotoPeakBeta && request.config.global[kPhotoPeakR].mode == PhotoPeakParameterMode::Fixed &&
         request.config.global[kPhotoPeakR].value == 0.0;
       fImpl->globals[index]->SetEnabled(!disabled && !noTail);
     }
-    fImpl->globals[6]->Set(request.config.widthScale);
-    fImpl->globals[6]->SetEnabled(multiple && request.config.relativeFwhm);
+    fImpl->globals.back()->Set(request.config.widthScale);
+    fImpl->globals.back()->SetEnabled(multiple && request.config.relativeFwhm);
     fImpl->activeParameters->SetText(lowStat ? "LowStat fixes R, BETA, STEP and C at zero for the fit. Stored values are retained." :
       "Relative position uses the first peak as reference. Relative FWHM uses stored widths and WSCALE.");
     fImpl->background->Select(static_cast<int>(request.config.background), false);

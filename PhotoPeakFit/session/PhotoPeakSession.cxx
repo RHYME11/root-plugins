@@ -1,3 +1,4 @@
+#include "PhotoPeakParameterLayout.h"
 #include <PhotoPeakFit/PhotoPeakSession.h>
 
 #include <RootPlugins/detail/HistogramSnapshot.h>
@@ -389,13 +390,11 @@ bool PhotoPeakSession::ValidateRequest(const PhotoPeakFitRequest& request) {
   }
   auto effective = request.config;
   effective.Normalize(request.peaks.size());
-  const int parameters[] = {kPhotoPeakR, kPhotoPeakBeta, kPhotoPeakStep, kPhotoPeakA, kPhotoPeakB, kPhotoPeakC};
-  const char* names[] = {"R", "BETA", "STEP", "A", "B", "C"};
-  for(int index = 0; index < 6; ++index) {
-    if(parameters[index] == kPhotoPeakBeta && request.peaks.empty() &&
+  for(int param : PeakLayout::globalOrder) {
+    if(param == kPhotoPeakBeta && request.peaks.empty() &&
        effective.global[kPhotoPeakBeta].value == 0.0)
       continue;
-    if(!validControl(effective.global[parameters[index]], names[index]))
+    if(!validControl(effective.global[param], PeakLayout::names[param]))
       return false;
   }
   if(relative) {

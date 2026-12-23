@@ -1,3 +1,4 @@
+#include "PhotoPeakParameterLayout.h"
 #include <PhotoPeakFit/PhotoPeakFitter.h>
 #include <RootPlugins/detail/RootObjectName.h>
 
@@ -644,9 +645,8 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
     return output;
   }
   TH1* fitHistogram = input.histogram;
-  const int widthScaleIndex = 6;
-  const int peakBase = 7;
-  const int parameterCount = peakBase + 3 * peakCount;
+  using namespace PeakLayout;
+  const int parameterCount = Position(peakCount);
   const double referencePosition = request.peaks.front().centroid.value;
   std::vector<double> positionOffsets;
   std::vector<double> referenceWidths;
@@ -702,7 +702,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
       double value = par[kPhotoPeakA] + par[kPhotoPeakB] * centered +
         par[kPhotoPeakC] * centered * centered;
       for(int index = 0; index < peakCount; ++index) {
-        const int offset = peakBase + 3 * index;
+        const int offset = Position(index);
         const double position = config.relativePosition ?
           par[peakBase] + positionOffsets[index] : par[offset];
         const double fwhm = std::max(config.relativeFwhm ?
@@ -731,9 +731,8 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
     auto* trial = new TF1(TString::Format("PhotoPeakTrial_%p_multi_%d",
       static_cast<void*>(hist), candidateIndex).Data(), evaluator,
       low, high, parameterCount);
-    const char* globalNames[] = {"A", "B", "C", "R", "BETA", "STEP", "WSCALE"};
     for(int index = 0; index < peakBase; ++index)
-      trial->SetParName(index, globalNames[index]);
+      trial->SetParName(index, names[index]);
     trial->SetParameters(0.5 * (lowValue + highValue),
       (highValue - lowValue) / std::max(high - low, 1.0e-12),
       0.0, 10.0, 0.5 * referenceWidths.front(), 0.25);
@@ -780,7 +779,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
     }
     for(int index = 0; index < peakCount; ++index) {
       const auto& seed = request.peaks[index];
-      const int offset = peakBase + 3 * index;
+      const int offset = Position(index);
       trial->SetParName(offset, TString::Format("P%d", index));
       trial->SetParName(offset + 1, TString::Format("W%d", index));
       trial->SetParName(offset + 2, TString::Format("H%d", index));
@@ -851,7 +850,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
   for(int parameter = 0; parameter < parameterCount; ++parameter)
     fittedParameters[parameter] = total->GetParameter(parameter);
   auto peakAreaAt = [&](int peakIndex, const std::vector<double>& parameters) {
-    const int offset = peakBase + 3 * peakIndex;
+    const int offset = Position(peakIndex);
     const double centroid = config.relativePosition ?
       parameters[peakBase] + positionOffsets[peakIndex] : parameters[offset];
     double areaParameters[kPhotoPeakNPars] = {0.0};
@@ -866,7 +865,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
   };
   std::vector<double> totalAreaGradient(parameterCount, 0.0);
   for(int index = 0; index < peakCount; ++index) {
-    const int offset = peakBase + 3 * index;
+    const int offset = Position(index);
     PhotoPeakFitResult::Peak peak;
     peak.centroid = config.relativePosition ? total->GetParameter(peakBase) +
       positionOffsets[index] : total->GetParameter(offset);
@@ -937,7 +936,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
             fittedParameters[kPhotoPeakC] * centered * centered;
           if(bestCandidate.step) {
             for(int peakIndex = 0; peakIndex < peakCount; ++peakIndex) {
-              const int offset = peakBase + 3 * peakIndex;
+              const int offset = Position(peakIndex);
               const double position = config.relativePosition ?
                 fittedParameters[peakBase] + positionOffsets[peakIndex] :
                 fittedParameters[offset];
@@ -970,7 +969,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
                                    config, positionOffsets, referenceWidths,
                                    backgroundEvaluator]
           (double* x, double*) {
-            const int offset = peakBase + 3 * static_cast<int>(index);
+            const int offset = Position(static_cast<int>(index));
             const double position = config.relativePosition ?
               fittedParameters[peakBase] + positionOffsets[index] :
               fittedParameters[offset];

@@ -1,3 +1,4 @@
+#include "PhotoPeakParameterLayout.h"
 #include <PhotoPeakFit/PhotoPeakFitResult.h>
 #include <PhotoPeakFit/PhotoPeakFitRequest.h>
 
@@ -28,14 +29,11 @@ std::string ConstraintTag(const PhotoPeakFitResult::Parameter& parameter) {
 // Purpose: Share fitted global values between the panel and terminal.
 // Inputs: This fit snapshot. Outputs: English parameter values and uncertainties.
 std::string PhotoPeakFitResult::GlobalParameterReport() const {
-  const int indices[] = {kPhotoPeakR, kPhotoPeakBeta, kPhotoPeakStep,
-    kPhotoPeakA, kPhotoPeakB, kPhotoPeakC};
-  const char* names[] = {"R", "BETA", "STEP", "A", "B", "C"};
   std::ostringstream output;
   output << std::setprecision(10) << "Shared parameters:\n";
-  for(int index = 0; index < 6; ++index) {
-    output << "  " << names[index] << ": " << parameters[indices[index]]
-      << " +/- " << errors[indices[index]] << "\n";
+  for(int param : PeakLayout::globalOrder) {
+    output << "  " << PeakLayout::names[param] << ": " << parameters[param]
+      << " +/- " << errors[param] << "\n";
   }
   if(relativeFwhm)
     output << "  WSCALE: " << widthScale << " +/- " << widthScaleError << "\n";
@@ -71,6 +69,7 @@ std::string PhotoPeakFitResult::Report(const std::string& histogram, const Photo
 // Inputs: Target title, target name and fitted request. Outputs: Heading, derived peaks and raw parameters.
 std::string PhotoPeakFitResult::Report(const std::string& title, const std::string& histogram,
   const PhotoPeakFitRequest& request) const {
+  using namespace PeakLayout;
   const bool multiple = request.peaks.size() > 1;
   const bool relativePosition = multiple && request.config.relativePosition;
   const char* mode = request.config.mode == PhotoPeakFitMode::Auto ? "auto" :
@@ -109,7 +108,7 @@ std::string PhotoPeakFitResult::Report(const std::string& title, const std::stri
     peak.areaError = areaError;
     fittedPeaks.push_back(peak);
   }
-  const std::size_t reference = multiple ? 7 : kPhotoPeakPosition;
+  const std::size_t reference = multiple ? peakBase : kPhotoPeakPosition;
   const bool positionFixed = reference < fitParameters.size() && fitParameters[reference].fixed;
   std::vector<std::size_t> reportOrder(fittedPeaks.size());
   std::iota(reportOrder.begin(), reportOrder.end(), std::size_t{0});
@@ -121,7 +120,7 @@ std::string PhotoPeakFitResult::Report(const std::string& title, const std::stri
   for(const auto index : reportOrder) {
     const auto& peak = fittedPeaks[index];
     const auto id = index < request.peaks.size() && request.peaks[index].id ? request.peaks[index].id : index + 1;
-    const std::size_t positionIndex = multiple ? 7 + 3 * index : kPhotoPeakPosition;
+    const std::size_t positionIndex = multiple ? Position(index) : kPhotoPeakPosition;
     const std::size_t widthIndex = multiple ? positionIndex + 1 : kPhotoPeakFwhm;
     const std::size_t heightIndex = multiple ? positionIndex + 2 : kPhotoPeakHeight;
     auto tag = [&](std::size_t parameter) {
@@ -129,7 +128,7 @@ std::string PhotoPeakFitResult::Report(const std::string& title, const std::stri
     };
     const bool fixed = relativePosition ? positionFixed :
       positionIndex < fitParameters.size() && fitParameters[positionIndex].fixed;
-    const bool widthFixed = relativeFwhm ? fitParameters.size() > 6 && fitParameters[6].fixed :
+    const bool widthFixed = relativeFwhm ? fitParameters.size() > widthScaleIndex && fitParameters[widthScaleIndex].fixed :
       widthIndex < fitParameters.size() && fitParameters[widthIndex].fixed;
     const char* positionSource = relativePosition && index > 0 ?
       (positionFixed ? "derived from fixed P0" : "derived from P0") : fixed ? "fixed" : "fit";
@@ -142,7 +141,7 @@ std::string PhotoPeakFitResult::Report(const std::string& title, const std::stri
       << "\n    Height   = " << peak.height << " +/- " << peak.heightError << tag(heightIndex)
       << "\n    FWHM     = " << peak.fwhm << " +/- " << peak.fwhmError
       << " (" << widthSource << ")"
-      << tag(relativeFwhm ? 6 : widthIndex)
+      << tag(relativeFwhm ? widthScaleIndex : widthIndex)
       << "\n    Area     = " << peak.area << " +/- " << peak.areaError << "\n";
   }
   output << "\nTotal photopeak area = " << area << " +/- " << areaError << "\n\nFit parameters:\n";
@@ -158,11 +157,11 @@ std::string PhotoPeakFitResult::Report(const std::string& title, const std::stri
       output << " (inactive in selected model)";
     else if(index == kPhotoPeakC && model.find("quadBg") == std::string::npos)
       output << " (inactive in selected model)";
-    else if(multiple && index == 6 && !relativeFwhm)
+    else if(multiple && index == widthScaleIndex && !relativeFwhm)
       output << " (inactive: individual FWHM)";
-    else if(multiple && index >= 7 && (index - 7) % 3 == 0 && index > 7 && relativePosition)
+    else if(multiple && index >= peakBase && (index - peakBase) % stride == 0 && index > peakBase && relativePosition)
       output << " (reference offset; position derived from P0)";
-    else if(multiple && index >= 7 && (index - 7) % 3 == 1 && relativeFwhm)
+    else if(multiple && index >= peakBase && (index - peakBase) % stride == 1 && relativeFwhm)
       output << " (reference width for WSCALE)";
     output << "\n";
   };
@@ -170,8 +169,9 @@ std::string PhotoPeakFitResult::Report(const std::string& title, const std::stri
     for(std::size_t index = 0; index < fitParameters.size(); ++index)
       printParameter(index);
   } else {
-    for(int index : {kPhotoPeakPosition, kPhotoPeakHeight, kPhotoPeakFwhm,
-      kPhotoPeakR, kPhotoPeakBeta, kPhotoPeakStep, kPhotoPeakA, kPhotoPeakB, kPhotoPeakC})
+    for(int index : {kPhotoPeakPosition, kPhotoPeakHeight, kPhotoPeakFwhm})
+      printParameter(index);
+    for(int index : globalOrder)
       printParameter(index);
   }
   return output.str();
