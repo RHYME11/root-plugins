@@ -11,6 +11,12 @@ struct PhotoPeakSeed {
   PhotoPeakParameterControl height;
   PhotoPeakParameterControl fwhm;
   std::uint64_t id = 0; // Session identity; ignored by the numerical fitter.
+
+  // ============== operator== ==============
+  // Purpose: Detect changed fit inputs. Inputs: Another PhotoPeakSeed. Outputs: Exact equality.
+  bool operator==(const PhotoPeakSeed& other) const {
+    return id == other.id && centroid == other.centroid && height == other.height && fwhm == other.fwhm;
+  }
 };
 
 struct PhotoPeakFitRequest {
@@ -27,6 +33,13 @@ struct PhotoPeakFitRequest {
       return;
     for(auto& peak : peaks)
       peak.fwhm.value = config.StartingFwhm(peak.centroid.value, peaks.size());
+  }
+
+  // ============== operator== ==============
+  // Purpose: Detect changed fit inputs. Inputs: Another PhotoPeakFitRequest. Outputs: Exact equality.
+  bool operator==(const PhotoPeakFitRequest& other) const {
+    return fitLow == other.fitLow && fitHigh == other.fitHigh &&
+      peaks == other.peaks && config == other.config;
   }
 };
 

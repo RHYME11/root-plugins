@@ -71,6 +71,19 @@ void ReleaseSessionFitter(TH1* histogram) {
   delete fitter;
 }
 
+// ============== RequiresBackgroundUpdate ==============
+// Purpose: Separate baseline invalidation from fit edits. Inputs: Requests. Outputs: Whether to redraw.
+bool RequiresBackgroundUpdate(const PhotoPeakFitRequest& old, const PhotoPeakFitRequest& next) {
+  const auto& a = old.config;
+  const auto& b = next.config;
+  return a.background != b.background ||
+    (b.background != PhotoPeakBackgroundMode::None &&
+      (a.backgroundIterations != b.backgroundIterations || a.backgroundOptions != b.backgroundOptions ||
+       a.backgroundLow != b.backgroundLow || a.backgroundHigh != b.backgroundHigh ||
+       (b.background == PhotoPeakBackgroundMode::Local &&
+        (old.fitLow != next.fitLow || old.fitHigh != next.fitHigh))));
+}
+
 // ============== MakeRefitRequest ==============
 // Purpose: Use physical fitted peak values as the next seeds without changing relative constraints.
 // Inputs: Original request and returned estimates. Outputs: Complete valid controls or no update.
@@ -601,31 +614,8 @@ bool PhotoPeakSession::ReplaceRequest(const PhotoPeakFitRequest& request) {
   }
   if(!ValidateRequest(next))
     return false;
-  auto sameControl = [](const PhotoPeakParameterControl& a, const PhotoPeakParameterControl& b) {
-    return a.value == b.value && a.mode == b.mode && a.lower == b.lower && a.upper == b.upper;
-  };
-  const auto& old = fState.request;
-  bool same = old.fitLow == next.fitLow && old.fitHigh == next.fitHigh && old.peaks.size() == next.peaks.size();
-  for(std::size_t index = 0; same && index < old.peaks.size(); ++index) {
-    const auto& a = old.peaks[index];
-    const auto& b = next.peaks[index];
-    same = a.id == b.id && sameControl(a.centroid, b.centroid) && sameControl(a.height, b.height) && sameControl(a.fwhm, b.fwhm);
-  }
-  const auto& a = old.config;
-  const auto& b = next.config;
-  const bool backgroundChanged = a.background != b.background ||
-    (b.background != PhotoPeakBackgroundMode::None &&
-      (a.backgroundIterations != b.backgroundIterations || a.backgroundOptions != b.backgroundOptions ||
-       a.backgroundLow != b.backgroundLow || a.backgroundHigh != b.backgroundHigh ||
-       (b.background == PhotoPeakBackgroundMode::Local &&
-        (old.fitLow != next.fitLow || old.fitHigh != next.fitHigh))));
-  same = same && a.mode == b.mode && a.background == b.background && a.rootOptions == b.rootOptions &&
-    a.backgroundIterations == b.backgroundIterations && a.backgroundOptions == b.backgroundOptions &&
-    a.backgroundLow == b.backgroundLow && a.backgroundHigh == b.backgroundHigh &&
-    a.relativePosition == b.relativePosition && a.relativeFwhm == b.relativeFwhm &&
-    a.relativeWidth == b.relativeWidth && sameControl(a.widthScale, b.widthScale);
-  for(int index = 0; same && index < kPhotoPeakNPars; ++index)
-    same = sameControl(a.global[index], b.global[index]);
+  const bool same = fState.request == next;
+  const bool backgroundChanged = RequiresBackgroundUpdate(fState.request, next);
   if(!same) {
     Changed();
     fState.rangeVisible = true;

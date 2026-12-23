@@ -15,6 +15,12 @@ struct PhotoPeakParameterControl {
   PhotoPeakParameterMode mode = PhotoPeakParameterMode::Free;
   double lower = 0.0;
   double upper = 0.0;
+
+  // ============== operator== ==============
+  // Purpose: Detect changed fit inputs. Inputs: Another PhotoPeakParameterControl. Outputs: Exact equality.
+  bool operator==(const PhotoPeakParameterControl& other) const {
+    return value == other.value && mode == other.mode && lower == other.lower && upper == other.upper;
+  }
 };
 
 struct PhotoPeakFitConfig {
@@ -37,6 +43,17 @@ struct PhotoPeakFitConfig {
   double StartingFwhm(double centroid, std::size_t peakCount) const;
   std::string WidthScaleError() const;
   void Normalize(std::size_t peakCount);
+
+  // ============== operator== ==============
+  // Purpose: Detect changed fit inputs. Inputs: Another PhotoPeakFitConfig. Outputs: Exact equality.
+  bool operator==(const PhotoPeakFitConfig& other) const {
+    return mode == other.mode && background == other.background && rootOptions == other.rootOptions &&
+      backgroundIterations == other.backgroundIterations &&
+      backgroundOptions == other.backgroundOptions && backgroundLow == other.backgroundLow &&
+      backgroundHigh == other.backgroundHigh && relativePosition == other.relativePosition &&
+      relativeFwhm == other.relativeFwhm && global == other.global &&
+      widthScale == other.widthScale && relativeWidth == other.relativeWidth;
+  }
 };
 
 #endif
