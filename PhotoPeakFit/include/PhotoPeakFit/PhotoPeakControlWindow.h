@@ -23,6 +23,8 @@ class PhotoPeakControlWindow : public TGMainFrame {
     void DetachSession();
 
   private:
+    friend class PhotoPeakRootController;
+    void ForgetClosedSessions();
     class Impl;
     std::unique_ptr<Impl> fImpl;
 };

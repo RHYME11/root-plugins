@@ -799,6 +799,21 @@ void PhotoPeakControlWindow::DetachSession() {
   Hide();
 }
 
+// ============== PhotoPeakControlWindow::ForgetClosedSessions ==============
+// Purpose: Prevent draft reuse when a session address is recycled.
+// Inputs: Current editor state. Outputs: Only live draft and copy targets.
+void PhotoPeakControlWindow::ForgetClosedSessions() {
+  for(auto it = fImpl->drafts.begin(); it != fImpl->drafts.end();) {
+    if(it->first->IsClosed()) it = fImpl->drafts.erase(it);
+    else ++it;
+  }
+  if(fImpl->previous && fImpl->previous->IsClosed()) {
+    fImpl->previous = nullptr;
+    fImpl->copyButton->SetEnabled(false);
+    fImpl->copySource->SetText("Copy source: none");
+  }
+}
+
 // ============== PhotoPeakControlWindow::Bind ==============
 // Purpose: Preserve raw editor drafts separately for each target, including invalid text.
 // Inputs: New session. Outputs: Restored controls without implicit fitting or validation.

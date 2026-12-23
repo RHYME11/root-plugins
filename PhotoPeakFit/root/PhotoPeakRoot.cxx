@@ -405,7 +405,7 @@ void PhotoPeakRootController::OnEvent(Int_t event, Int_t px, Int_t py,
     return;
   }
   session->HandleEvent(input);
-  if(!session->IsClosed()) {
+  if(session == ActiveSession()) {
     pad->Modified();
     pad->Update();
   }
@@ -484,6 +484,10 @@ void PhotoPeakRootController::RecursiveRemove(TObject* object) {
 // Inputs: Whether an explicit exit should stop listening after the last session.
 // Outputs: Safe inactive sessions and no unnecessary event hooks.
 void PhotoPeakRootController::Poll(bool stopIfIdle) {
+  for(const auto& session : fImpl->sessions) {
+    if(!session->IsClosed())
+      session->ValidateTarget();
+  }
   if(fImpl->active && fImpl->active->IsClosed() && fImpl->border) {
     if(IsPhotoPeakPadAlive(fImpl->borderCanvas, fImpl->borderPad)) {
       fImpl->borderPad->GetListOfPrimitives()->Remove(fImpl->border.get());
@@ -491,9 +495,21 @@ void PhotoPeakRootController::Poll(bool stopIfIdle) {
     }
     fImpl->border.reset();
   }
-  for(const auto& session : fImpl->sessions) {
-    if(!session->IsClosed())
-      session->ValidateTarget();
+  // ExitMode and StopAll can still be running on a session's callback stack.
+  if(!stopIfIdle && std::any_of(fImpl->sessions.begin(), fImpl->sessions.end(),
+      [](const auto& session) { return session->IsClosed(); })) {
+    auto* window = fImpl->parkedWindow.get();
+    if(fImpl->active && fImpl->active->fWindow) window = fImpl->active->fWindow.get();
+    if(window) window->ForgetClosedSessions();
+    for(auto it = fImpl->remembered.begin(); it != fImpl->remembered.end();) {
+      if(it->second->IsClosed()) it = fImpl->remembered.erase(it);
+      else ++it;
+    }
+    if(fImpl->active && fImpl->active->IsClosed()) fImpl->active = nullptr;
+    if(fImpl->previous && fImpl->previous->IsClosed()) fImpl->previous = nullptr;
+    auto& sessions = fImpl->sessions;
+    sessions.erase(std::remove_if(sessions.begin(), sessions.end(),
+      [](const auto& session) { return session->IsClosed(); }), sessions.end());
   }
   for(auto it = fImpl->canvases.begin(); it != fImpl->canvases.end();) {
     TCanvas* canvas = *it;

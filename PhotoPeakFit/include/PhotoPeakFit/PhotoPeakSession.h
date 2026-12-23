@@ -50,6 +50,7 @@ class PhotoPeakSession {
     void DetachTarget();
 
   private:
+    friend class PhotoPeakRootController;
     void RefreshMarkers();
     void RefreshGui();
     bool CommitPending();
