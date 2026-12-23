@@ -23,7 +23,7 @@
 #include <PhotoPeakFit/detail/PhotoPeakRootController.h>
 #include <PhotoPeakFit/PhotoPeakFitter.h>
 
-#include "PhotoPeakDrawController.h"
+#include "PhotoPeakFitDrawing.h"
 #include "PhotoPeakMarkerController.h"
 #include "PhotoPeakTarget.h"
 #include "PhotoPeakBackground.h"
@@ -128,7 +128,6 @@ PhotoPeakSession::PhotoPeakSession(TCanvas* canvas, TVirtualPad* pad, TH1* histo
     fPad(pad),
     fHistogram(histogram) {
   fMarkers = std::make_unique<PhotoPeakMarkerController>(fPad, fHistogram);
-  fDrawing = std::make_unique<PhotoPeakDrawController>(fPad, fHistogram);
   if(fHistogram) {
     fOriginalHistogram = RootPluginDetail::CopyHistogramData(*fHistogram);
     const int first = fHistogram->GetXaxis()->GetFirst();
@@ -300,8 +299,7 @@ void PhotoPeakSession::Abandon() {
   if(IsPhotoPeakPadAlive(fCanvas, fPad)) {
     if(fMarkers)
       fMarkers->Clear();
-    if(fDrawing)
-      fDrawing->CleanFitObjects();
+    RemovePhotoPeakFitObjects(fPad, fHistogram);
     RemovePhotoPeakBackground(fPad, fHistogram);
     fPad->Modified();
   }
@@ -312,7 +310,6 @@ void PhotoPeakSession::Abandon() {
   }
   fOriginalHistogram.reset();
   fMarkers.reset();
-  fDrawing.reset();
   fState = PhotoPeakSessionState{};
   fState.closed = true;
   fCanvas = nullptr;
@@ -466,8 +463,7 @@ void PhotoPeakSession::Fit() {
 void PhotoPeakSession::Changed() {
   ++fState.revision;
   ReleaseSessionFitter(fHistogram);
-  if(fDrawing)
-    fDrawing->CleanFitObjects();
+  RemovePhotoPeakFitObjects(fPad, fHistogram);
   fState.status = fState.hasResult ? "Input changed. Refit required; previous results are out of date." :
     "Input updated. Ready to fit.";
 }
@@ -871,7 +867,7 @@ void PhotoPeakSession::AdoptWindow(std::unique_ptr<PhotoPeakControlWindow> windo
 // Inputs: Source session. Outputs: Unfitted target with copied settings.
 bool PhotoPeakSession::CopySettings(const PhotoPeakSession& source) {
   if(!ValidateTarget() || fState.fitting || source.IsClosed()) return false;
-  if(fDrawing) fDrawing->CleanFitObjects();
+  RemovePhotoPeakFitObjects(fPad, fHistogram);
   RemovePhotoPeakBackground(fPad, fHistogram);
   const auto* axis = source.Histogram()->GetXaxis();
   if(axis->TestBit(TAxis::kAxisRange))

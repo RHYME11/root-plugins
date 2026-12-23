@@ -12,10 +12,10 @@ add_library(PhotoPeakFit SHARED
   common/PhotoPeakBackground.cxx
   common/PhotoPeakFitResult.cxx
   common/PhotoPeakFitter.cxx
+  common/PhotoPeakFitDrawing.cxx
   session/PhotoPeakSession.cxx
   session/PhotoPeakTarget.cxx
   session/PhotoPeakMarkerController.cxx
-  session/PhotoPeakDrawController.cxx
   gui/PhotoPeakControlWindow.cxx
   gui/PhotoPeakParameterRow.cxx
   gui/PhotoPeakResultView.cxx

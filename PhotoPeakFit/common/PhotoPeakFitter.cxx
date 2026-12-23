@@ -28,6 +28,7 @@
 #include <TVirtualPad.h>
 
 #include "PhotoPeakBackground.h"
+#include "PhotoPeakFitDrawing.h"
 
 namespace {
 
@@ -302,26 +303,6 @@ double PeakAreaUncertainty(const double* parameters,
   return variance > 0.0 ? std::sqrt(variance) : 0.0;
 }
 
-// ============== RemovePreviousDrawObjects ==============
-// Purpose: Remove previous minimal PhotoPeakFit curves for one histogram.
-// Inputs: Target pad and histogram.
-// Outputs: Pad without prior plugin-owned fit functions.
-void RemovePreviousDrawObjects(TVirtualPad* pad, TH1* hist) {
-  if(!pad || !pad->GetListOfPrimitives())
-    return;
-  const TString prefix = TString::Format("PhotoPeak_%p_", static_cast<void*>(hist));
-  std::vector<TObject*> remove;
-  TIter next(pad->GetListOfPrimitives());
-  while(TObject* object = next()) {
-    if(TString(object->GetName()).BeginsWith(prefix))
-      remove.push_back(object);
-  }
-  for(TObject* object : remove) {
-    pad->GetListOfPrimitives()->Remove(object);
-    delete object;
-  }
-}
-
 // ============== CaptureFitParameters ==============
 // Purpose: Retain actual ROOT values, errors and constraints for both reports.
 // Inputs: Fitted function and result. Outputs: Named parameter snapshot.
@@ -566,7 +547,7 @@ PhotoPeakFitResult PhotoPeakFitter::FitSingle(TH1* hist, double fitLow, double f
     } else {
       targetPad->cd();
     }
-    RemovePreviousDrawObjects(targetPad, hist);
+    RemovePhotoPeakFitObjects(targetPad, hist);
     DrawPhotoPeakBackground(targetPad, hist, input.background);
     total = RestorePhotoPeakBackground(total, input.background);
 
@@ -937,7 +918,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
     TVirtualPad* targetPad = pad ? pad : gPad;
     if(targetPad) {
       targetPad->cd();
-      RemovePreviousDrawObjects(targetPad, hist);
+      RemovePhotoPeakFitObjects(targetPad, hist);
       DrawPhotoPeakBackground(targetPad, hist, input.background);
       total = RestorePhotoPeakBackground(total, input.background);
       total->SetName(TString::Format("PhotoPeak_%p_total_fit", static_cast<void*>(hist)));

@@ -6,7 +6,6 @@
 #include <PhotoPeakFit/PhotoPeakSessionState.h>
 
 class PhotoPeakControlWindow;
-class PhotoPeakDrawController;
 class PhotoPeakMarkerController;
 class TCanvas;
 class TH1;
@@ -67,7 +66,6 @@ class PhotoPeakSession {
     PhotoPeakSessionState fState;
     std::unique_ptr<PhotoPeakControlWindow> fWindow;
     std::unique_ptr<PhotoPeakMarkerController> fMarkers;
-    std::unique_ptr<PhotoPeakDrawController> fDrawing;
     std::uint64_t fNextPeakId = 1;
     int fRangeClicks = 0;
     int fDraggingRange = -1;
