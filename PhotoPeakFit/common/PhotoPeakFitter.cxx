@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <vector>
@@ -39,6 +40,38 @@ struct Candidate {
   bool useStep;
   bool useQuadBg;
 };
+
+constexpr Candidate candidates[] = {
+  {"gaussian_linearBg", false, false, false},
+  {"gaussian_linearBg_tail", true, false, false},
+  {"gaussian_linearBg_step", false, true, false},
+  {"gaussian_linearBg_quadBg", false, false, true},
+  {"gaussian_linearBg_tail_step", true, true, false},
+  {"gaussian_linearBg_tail_quadBg", true, false, true},
+  {"gaussian_linearBg_step_quadBg", false, true, true},
+  {"gaussian_linearBg_tail_step_quadBg", true, true, true}
+};
+
+constexpr int candidateCount = std::size(candidates);
+
+// ============== Selected ==============
+// Purpose: Share model selection. Inputs: Fit mode and trial index. Outputs: Whether to try the model.
+bool Selected(PhotoPeakFitMode mode, int index) {
+  return mode == PhotoPeakFitMode::Auto ||
+    (mode == PhotoPeakFitMode::HighStat && index == candidateCount - 1) ||
+    (mode == PhotoPeakFitMode::LowStat && index == 0);
+}
+
+// ============== FitOptions ==============
+// Purpose: Preserve user options and enforce ROOT fit flags. Inputs: Config. Outputs: Fit options.
+std::string FitOptions(const PhotoPeakFitConfig& config) {
+  std::string options = config.rootOptions;
+  for(char required : std::string("RSN")) {
+    if(options.find(required) == std::string::npos)
+      options.push_back(required);
+  }
+  return options;
+}
 
 struct Trial {
   TF1* function = nullptr;
@@ -432,32 +465,19 @@ PhotoPeakFitResult PhotoPeakFitter::FitSingle(TH1* hist, double fitLow, double f
   const double heightUpper = std::max(10.0 * maximum, height0 * 10.0);
   const int fitBins = BinCountInRange(hist, fitLow, fitHigh);
 
-  const Candidate candidates[] = {
-    {"gaussian_linearBg", false, false, false},
-    {"gaussian_linearBg_tail", true, false, false},
-    {"gaussian_linearBg_step", false, true, false},
-    {"gaussian_linearBg_quadBg", false, false, true},
-    {"gaussian_linearBg_tail_step", true, true, false},
-    {"gaussian_linearBg_tail_quadBg", true, false, true},
-    {"gaussian_linearBg_step_quadBg", false, true, true},
-    {"gaussian_linearBg_tail_step_quadBg", true, true, true}
-  };
-
+  const auto options = FitOptions(config);
   std::vector<Trial> trials;
-  trials.reserve(8);
+  trials.reserve(candidateCount);
   Trial* best = nullptr;
   Trial* fallback = nullptr;
-  for(int index = 0; index < 8; ++index) {
+  for(int index = 0; index < candidateCount; ++index) {
     trials.emplace_back();
     Trial& trial = trials.back();
     trial.candidate = candidates[index];
     trial.freeParameters = FreeParameterCount(trial.candidate);
     const bool basic = !trial.candidate.useTail &&
       !trial.candidate.useStep && !trial.candidate.useQuadBg;
-    const bool selected = config.mode == PhotoPeakFitMode::Auto ||
-      (config.mode == PhotoPeakFitMode::HighStat && index == 7) ||
-      (config.mode == PhotoPeakFitMode::LowStat && index == 0);
-    if(!selected)
+    if(!Selected(config.mode, index))
       continue;
     if(!basic && fitBins <= trial.freeParameters)
       continue;
@@ -470,11 +490,6 @@ PhotoPeakFitResult PhotoPeakFitter::FitSingle(TH1* hist, double fitLow, double f
                       a0, b0, c0, r0, beta0, step0,
                       peak0, fwhm0, height0,
                       fitLow, fitHigh, range, heightUpper, config);
-    std::string options = config.rootOptions;
-    for(char required : std::string("RSN")) {
-      if(options.find(required) == std::string::npos)
-        options.push_back(required);
-    }
     TFitResultPtr fitResult = fitHistogram->Fit(trial.function, options.c_str());
     trial.status = static_cast<int>(fitResult);
     trial.chi2 = trial.function->GetChisquare();
@@ -660,40 +675,18 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
     }
     referenceWidths.push_back(width);
   }
-  struct MultiCandidate {
-    const char* name;
-    bool tail;
-    bool step;
-    bool quadratic;
-  };
-  const MultiCandidate candidates[] = {
-    {"multi_gaussian_linearBg", false, false, false},
-    {"multi_gaussian_linearBg_tail", true, false, false},
-    {"multi_gaussian_linearBg_step", false, true, false},
-    {"multi_gaussian_linearBg_quadBg", false, false, true},
-    {"multi_gaussian_linearBg_tail_step", true, true, false},
-    {"multi_gaussian_linearBg_tail_quadBg", true, false, true},
-    {"multi_gaussian_linearBg_step_quadBg", false, true, true},
-    {"multi_gaussian_linearBg_tail_step_quadBg", true, true, true}
-  };
+  const double heightUpper = 10.0 * std::max(MaximumInRange(fitHistogram, low, high), 1.0);
   const double lowValue = BinContentAt(fitHistogram, low);
   const double highValue = BinContentAt(fitHistogram, high);
-  std::string options = request.config.rootOptions;
-  for(char required : std::string("RSN")) {
-    if(options.find(required) == std::string::npos)
-      options.push_back(required);
-  }
+  const auto options = FitOptions(config);
   TF1* total = nullptr;
   TMatrixDSym bestCovariance(parameterCount);
-  MultiCandidate bestCandidate{"", false, false, false};
+  Candidate bestCandidate{};
   double bestReduced = std::numeric_limits<double>::infinity();
   int bestStatus = 1;
-  for(int candidateIndex = 0; candidateIndex < 8; ++candidateIndex) {
+  for(int candidateIndex = 0; candidateIndex < candidateCount; ++candidateIndex) {
     const auto candidate = candidates[candidateIndex];
-    const bool selected = config.mode == PhotoPeakFitMode::Auto ||
-      (config.mode == PhotoPeakFitMode::HighStat && candidateIndex == 7) ||
-      (config.mode == PhotoPeakFitMode::LowStat && candidateIndex == 0);
-    if(!selected)
+    if(!Selected(config.mode, candidateIndex))
       continue;
     auto evaluator = [midpoint, peakCount, candidate, config,
                       positionOffsets, referenceWidths](double* x,
@@ -715,7 +708,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
         const double y = fwhm / (beta * 3.33021838);
         const double gaussian = std::exp(-w * w);
         double skew = 0.0;
-        if(candidate.tail) {
+        if(candidate.useTail) {
           const double argument = (x[0] - position) / beta;
           if(std::fabs(argument) <= 700.0)
             skew = std::exp(argument) * TMath::Erfc(w + y) /
@@ -723,7 +716,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
         }
         const double fraction = par[kPhotoPeakR] / 100.0;
         value += height * ((1.0 - fraction) * gaussian + fraction * skew);
-        if(candidate.step)
+        if(candidate.useStep)
           value += height * par[kPhotoPeakStep] * TMath::Erfc(w) / 200.0;
       }
       return value;
@@ -740,21 +733,21 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
     trial->SetParLimits(kPhotoPeakR, 0.0, 100.0);
     trial->SetParLimits(kPhotoPeakBeta, 1.0e-6, 10.0 * (high - low));
     trial->SetParLimits(kPhotoPeakStep, 0.0, 100.0);
-    if(!candidate.tail) {
+    if(!candidate.useTail) {
       trial->FixParameter(kPhotoPeakR, 0.0);
       trial->FixParameter(kPhotoPeakBeta, 0.5 * referenceWidths.front());
     }
-    if(!candidate.step)
+    if(!candidate.useStep)
       trial->FixParameter(kPhotoPeakStep, 0.0);
-    if(!candidate.quadratic)
+    if(!candidate.useQuadBg)
       trial->FixParameter(kPhotoPeakC, 0.0);
     for(int parameter = 0; parameter <= kPhotoPeakStep; ++parameter) {
       if((parameter == kPhotoPeakR || parameter == kPhotoPeakBeta) &&
-         !candidate.tail)
+         !candidate.useTail)
         continue;
-      if(parameter == kPhotoPeakStep && !candidate.step)
+      if(parameter == kPhotoPeakStep && !candidate.useStep)
         continue;
-      if(parameter == kPhotoPeakC && !candidate.quadratic)
+      if(parameter == kPhotoPeakC && !candidate.useQuadBg)
         continue;
       const auto& control = config.global[parameter];
       if(control.mode == PhotoPeakParameterMode::Fixed)
@@ -789,7 +782,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
         std::max(BinContentAt(fitHistogram, seed.centroid.value) - trial->GetParameter(0), 1.0));
       trial->SetParLimits(offset, low, high);
       trial->SetParLimits(offset + 1, 1.0e-6, high - low);
-      trial->SetParLimits(offset + 2, 0.0, 10.0 * std::max(MaximumInRange(fitHistogram, low, high), 1.0));
+      trial->SetParLimits(offset + 2, 0.0, heightUpper);
       if(config.relativePosition && index > 0)
         trial->FixParameter(offset, seed.centroid.value);
       if(config.relativeFwhm)
@@ -820,7 +813,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
       total = trial;
       bestStatus = status;
       bestReduced = reduced;
-      output.model = candidate.name;
+      output.model = std::string("multi_") + candidate.name;
       bestCandidate = candidate;
       bestCovariance.Zero();
       if(fitResult.Get() && fitResult->CovMatrixStatus() > 0)
@@ -934,7 +927,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
           double value = fittedParameters[kPhotoPeakA] +
             fittedParameters[kPhotoPeakB] * centered +
             fittedParameters[kPhotoPeakC] * centered * centered;
-          if(bestCandidate.step) {
+          if(bestCandidate.useStep) {
             for(int peakIndex = 0; peakIndex < peakCount; ++peakIndex) {
               const int offset = Position(peakIndex);
               const double position = config.relativePosition ?
@@ -981,7 +974,7 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
               (sigma * TMath::Sqrt2());
             const double gaussian = std::exp(-w * w);
             double skew = 0.0;
-            if(bestCandidate.tail) {
+            if(bestCandidate.useTail) {
               const double beta = std::max(
                 fittedParameters[kPhotoPeakBeta], 1.0e-12);
               const double y = fwhm / (beta * 3.33021838);
