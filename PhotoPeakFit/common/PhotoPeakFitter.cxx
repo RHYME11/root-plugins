@@ -1,6 +1,5 @@
 #include "PhotoPeakParameterLayout.h"
 #include <PhotoPeakFit/PhotoPeakFitter.h>
-#include <RootPlugins/detail/RootObjectName.h>
 
 #include <algorithm>
 #include <cmath>
@@ -16,18 +15,13 @@
 #include <unistd.h>
 #endif
 
-#include <TCanvas.h>
 #include <TF1.h>
 #include <TFitResult.h>
 #include <TFitResultPtr.h>
 #include <TH1.h>
-#include <TList.h>
-#include <TLegend.h>
 #include <TMath.h>
 #include <TMatrixDSym.h>
-#include <TObject.h>
 #include <TString.h>
-#include <TVirtualPad.h>
 
 #include "PhotoPeakBackground.h"
 #include "PhotoPeakFitDrawing.h"
@@ -121,34 +115,6 @@ class PhotoPeakEvaluator {
       const double peak = par[kPhotoPeakHeight] *
         ((1.0 - tailFraction) * gaussian + tailFraction * skew);
       return peak + background + step;
-    }
-
-  private:
-    double fMidpoint;
-};
-
-class PhotoPeakBackgroundEvaluator {
-  public:
-    explicit PhotoPeakBackgroundEvaluator(double midpoint)
-      : fMidpoint(midpoint) {
-    }
-
-    // ============== PhotoPeakBackgroundEvaluator::operator() ==============
-    // Purpose: Evaluate quadratic plus smoothed-step background.
-    // Inputs: ROOT x and fitted parameter arrays.
-    // Outputs: Background-only function value.
-    double operator()(double* x, double* par) const {
-      const double fwhm = std::max(par[kPhotoPeakFwhm], 1.0e-12);
-      const double sigma = fwhm / 2.35482;
-      const double w = (x[0] - par[kPhotoPeakPosition]) /
-        (sigma * TMath::Sqrt2());
-      const double centered = x[0] - fMidpoint;
-      const double background = par[kPhotoPeakA] +
-        par[kPhotoPeakB] * centered +
-        par[kPhotoPeakC] * centered * centered;
-      const double step = par[kPhotoPeakHeight] * par[kPhotoPeakStep] *
-        TMath::Erfc(w) / 200.0;
-      return background + step;
     }
 
   private:
@@ -371,20 +337,6 @@ void PrintResult(TH1* hist, const PhotoPeakFitRequest& request, const PhotoPeakF
   std::fflush(stdout);
 }
 
-// ============== MakeLegend ==============
-// Purpose: Match the macro's transparent legend placement and typography.
-// Inputs: Target histogram. Outputs: Unpainted centroid-only legend.
-TLegend* MakeLegend(TH1* histogram, std::size_t peakCount = 1) {
-  const double rows = static_cast<double>(std::max<std::size_t>(peakCount, 1));
-  const double height = std::min(0.65, std::max(0.20, 0.045 * rows));
-  auto* legend = new TLegend(0.12, 0.90 - height, 0.42, 0.90);
-  legend->SetName(TString::Format("PhotoPeak_%p_legend", static_cast<void*>(histogram)));
-  legend->SetBorderSize(0);
-  legend->SetFillStyle(0);
-  legend->SetTextSize(std::min(0.035, 0.8 * height / rows));
-  return legend;
-}
-
 } // namespace
 
 // ============== PhotoPeakFitter::Fit ==============
@@ -554,56 +506,10 @@ PhotoPeakFitResult PhotoPeakFitter::FitSingle(TH1* hist, double fitLow, double f
   }
   PrintResult(hist, snapshot, output);
 
-  if(draw) {
-    TVirtualPad* targetPad = pad ? pad : gPad;
-    if(!targetPad) {
-      const auto name = RootPluginDetail::AvailableObjectName("PhotoPeak_canvas");
-      targetPad = new TCanvas(name.c_str(), "PhotoPeak_canvas", 900, 650);
-      hist->Draw();
-    } else {
-      targetPad->cd();
-    }
-    RemovePhotoPeakFitObjects(targetPad, hist);
-    DrawPhotoPeakBackground(targetPad, hist, input.background);
-    total = RestorePhotoPeakBackground(total, input.background);
-
-    total->SetName(TString::Format("PhotoPeak_%p_total_fit",
-                                   static_cast<void*>(hist)).Data());
-    total->SetLineColor(kRed);
-    total->SetLineStyle(1);
-    total->SetLineWidth(3);
-    total->SetNpx(2000);
-
-    auto backgroundEvaluator = [midpoint, estimate = input.background](double* x, double* par) {
-      return PhotoPeakBackgroundEvaluator(midpoint)(x, par) + PhotoPeakBackgroundAt(estimate, x[0]);
-    };
-    auto* background = new TF1(
-      TString::Format("PhotoPeak_%p_background_fit",
-                      static_cast<void*>(hist)).Data(),
-      backgroundEvaluator, fitLow, fitHigh,
-      kPhotoPeakNPars);
-    for(int index = 0; index < kPhotoPeakNPars; ++index)
-      background->SetParameter(index, output.parameters[index]);
-    background->SetLineColor(kBlack);
-    background->SetLineStyle(2);
-    background->SetLineWidth(3);
-    // Bin-scale sampling avoids sharp miter artifacts on a stepped estimate.
-    background->SetNpx(input.background.histogram ? std::max(20, fitBins) : 2000);
-
-    total->Draw("same");
-    background->Draw("same");
-
-    auto* legend = MakeLegend(hist);
-    legend->AddEntry(total,
-      TString::Format("%.3f", output.parameters[kPhotoPeakPosition]).Data(), "l");
-    legend->Draw();
-
-    targetPad->Modified();
-    targetPad->Update();
-  } else {
+  if(draw)
+    DrawSinglePeak(pad, hist, total, input.background, output);
+  else
     delete total;
-  }
-
   return output;
 }
 
@@ -906,104 +812,10 @@ PhotoPeakFitResult PhotoPeakFitter::Fit(TH1* hist,
   CaptureFitParameters(total, output);
   PrintResult(hist, request, output);
 
-  if(draw) {
-    TVirtualPad* targetPad = pad ? pad : gPad;
-    if(targetPad) {
-      targetPad->cd();
-      RemovePhotoPeakFitObjects(targetPad, hist);
-      DrawPhotoPeakBackground(targetPad, hist, input.background);
-      total = RestorePhotoPeakBackground(total, input.background);
-      total->SetName(TString::Format("PhotoPeak_%p_total_fit", static_cast<void*>(hist)));
-      total->SetLineColor(kRed);
-      total->SetLineWidth(4);
-      total->SetNpx(2000);
-      total->Draw("same");
-      auto* legend = MakeLegend(hist, output.peaks.size());
-      auto backgroundEvaluator = [midpoint, peakCount, bestCandidate,
-                                  fittedParameters, config, positionOffsets,
-                                  referenceWidths, estimate = input.background]
-        (double* x, double*) {
-          const double centered = x[0] - midpoint;
-          double value = fittedParameters[kPhotoPeakA] +
-            fittedParameters[kPhotoPeakB] * centered +
-            fittedParameters[kPhotoPeakC] * centered * centered;
-          if(bestCandidate.useStep) {
-            for(int peakIndex = 0; peakIndex < peakCount; ++peakIndex) {
-              const int offset = Position(peakIndex);
-              const double position = config.relativePosition ?
-                fittedParameters[peakBase] + positionOffsets[peakIndex] :
-                fittedParameters[offset];
-              const double fwhm = config.relativeFwhm ?
-                fittedParameters[widthScaleIndex] * referenceWidths[peakIndex] :
-                fittedParameters[offset + 1];
-              const double sigma = std::max(fwhm, 1.0e-12) / 2.35482;
-              const double w = (x[0] - position) /
-                (sigma * TMath::Sqrt2());
-              value += fittedParameters[offset + 2] *
-                fittedParameters[kPhotoPeakStep] * TMath::Erfc(w) / 200.0;
-            }
-          }
-          return value + PhotoPeakBackgroundAt(estimate, x[0]);
-        };
-      auto* background = new TF1(TString::Format(
-        "PhotoPeak_%p_background_fit", static_cast<void*>(hist)).Data(),
-        backgroundEvaluator, low, high, 0);
-      background->SetLineColor(kBlack);
-      background->SetLineStyle(9);
-      background->SetLineWidth(4);
-      background->SetNpx(input.background.histogram ? std::max(20, output.fitBins) : 2000);
-      background->Draw("same");
-      for(std::size_t index = 0; index < output.peaks.size(); ++index) {
-        const auto& peak = output.peaks[index];
-        const int colors[] = {kBlue + 1, kGreen + 2, kMagenta + 1, kCyan + 2,
-          kOrange + 7, kViolet + 1, kAzure + 7, kSpring + 5, kPink + 7, kTeal + 3};
-        const int color = colors[index % 10];
-        auto componentEvaluator = [index, bestCandidate, fittedParameters,
-                                   config, positionOffsets, referenceWidths,
-                                   backgroundEvaluator]
-          (double* x, double*) {
-            const int offset = Position(static_cast<int>(index));
-            const double position = config.relativePosition ?
-              fittedParameters[peakBase] + positionOffsets[index] :
-              fittedParameters[offset];
-            const double fwhm = std::max(config.relativeFwhm ?
-              fittedParameters[widthScaleIndex] * referenceWidths[index] :
-              fittedParameters[offset + 1], 1.0e-12);
-            const double sigma = fwhm / 2.35482;
-            const double w = (x[0] - position) /
-              (sigma * TMath::Sqrt2());
-            const double gaussian = std::exp(-w * w);
-            double skew = 0.0;
-            if(bestCandidate.useTail) {
-              const double beta = std::max(
-                fittedParameters[kPhotoPeakBeta], 1.0e-12);
-              const double y = fwhm / (beta * 3.33021838);
-              const double argument = (x[0] - position) / beta;
-              if(std::fabs(argument) <= 700.0) {
-                skew = std::exp(argument) * TMath::Erfc(w + y) /
-                  std::max(TMath::Erfc(y), 1.0e-300);
-              }
-            }
-            const double fraction = fittedParameters[kPhotoPeakR] / 100.0;
-            return backgroundEvaluator(x, nullptr) + fittedParameters[offset + 2] *
-              ((1.0 - fraction) * gaussian + fraction * skew);
-          };
-        auto* component = new TF1(TString::Format(
-          "PhotoPeak_%p_component_%zu", static_cast<void*>(hist), index).Data(),
-          componentEvaluator, low, high, 0);
-        component->SetLineColor(color);
-        component->SetLineWidth(2);
-        component->SetNpx(2000);
-        component->Draw("same");
-        legend->AddEntry(component,
-          TString::Format("%.3f", peak.centroid).Data(), "l");
-      }
-      legend->Draw();
-      targetPad->Modified();
-      targetPad->Update();
-    }
-  } else {
+  if(draw)
+    DrawMultiplePeaks(pad, hist, total, input.background, output,
+      bestCandidate.useStep, bestCandidate.useTail);
+  else
     delete total;
-  }
   return output;
 }
