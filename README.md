@@ -11,13 +11,24 @@ make
 cmake --install build --prefix "$HOME/.local"
 ```
 
-In a desktop ROOT session, load both plugin APIs with one macro. From the repository root, run:
+In a desktop ROOT session, use the following macro from the repository root to load all plugins built together.
 
 ```cpp
 .x build/Load.C
 ```
 
-For an installed build, use `.x ~/.local/Load.C`. The individual `LoadPhotoPeakFit.C` and `LoadMatrixGate.C` macros are also available.
+For an installed build, use `.x ~/.local/Load.C`. The same template generates the individual `LoadPhotoPeakFit.C` and `LoadMatrixGate.C` macros.
+
+You can build either plugin on its own from the repository root.
+
+```bash
+cmake -S MatrixGate -B build-matrix
+cmake --build build-matrix
+cmake -S PhotoPeakFit -B build-photo
+cmake --build build-photo
+```
+
+Load the corresponding macro from its build directory. MatrixGate can project and extract spectra on its own. Its **PhotoPeakFit (f)** action loads the optional fitter when available. For that action, build both plugins together or load PhotoPeakFit explicitly.
 
 ## Start PhotoPeakFit in ROOT
 
@@ -58,6 +69,8 @@ MatrixGate::Start(matrix);
 
 Gate lines snap to the original matrix bin edges, even when the display is rebinned. Drag a boundary or use the slider to select the nearest edges. Typed limits include every bin intersecting the half-open interval `[Low, High)`. With unit bins starting at zero, edges 1 and 6 select exactly five bins (ROOT bins 2 through 6).
 
+Drag a signal or background boundary on the total projection or move its slider. The right plot updates as the selected bins change. MatrixGate combines rapid mouse events and recomputes from the full matrix on release. Press Enter or leave a numeric field to apply edits. Use **Refresh** or `MatrixGate::Update(matrix)` to reread a matrix modified in ROOT.
+
 The right-hand **Gated result** plot shows the scaled background as a red dashed curve labeled **Subtracted background**. The dashed signal and background gate boundaries span the total projection on both linear and logarithmic Y scales.
 
 Click the total projection or **Gated result** plot and press `F9` to show or hide its crosshair. Each plot has its own setting in both **Browse** and **Pick range** modes.
@@ -74,7 +87,7 @@ Click **Extract histogram (x)** beside **Fit layer**, or give the source plot ke
 | MatrixGate total projection (left) | The total projection |
 | MatrixGate **Gated result** (right) | The **Raw**, **Scaled BG** or **Net** spectrum selected in **Fit layer**, even when that layer is hidden |
 
-Drag a signal or background gate on the total projection or its slider to update the gated result while the mouse is down. Release to recompute from the full matrix. Enter or leave a numeric field to apply edits. Use **Refresh** (or `MatrixGate::Update(matrix)`) to reread a matrix modified in ROOT. Extraction copies the displayed result, including the last valid result if an edit failed.
+Extraction copies the displayed result, including the last valid result if an edit failed.
 
 Both plugins take the first available name in the sequence `extracted_hist`, `extracted_hist1`, `extracted_hist2`, and so on. The window title shows the assigned histogram name. Canvases follow the same rule with `extracted_canvas`. Generated object names use ASCII letters, digits, and underscores.
 
