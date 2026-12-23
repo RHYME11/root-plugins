@@ -119,6 +119,8 @@ private:
     std::uint64_t anchorId = 0;
   };
   std::unique_ptr<TH1D> CopyResultLayer(const Projection& projection, int layer) const;
+  void SnapGate(Gate& gate, double anchor, bool nearest) const;
+  double MarkerEdge(const Gate& gate, double anchor, bool upper) const;
   void Changed();
   void ClearDrawings();
   void DrawMarkers();

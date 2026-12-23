@@ -56,6 +56,8 @@ auto* matrix = file->Get<TH2>("matrix");
 MatrixGate::Start(matrix);
 ```
 
+Gate lines snap to the original matrix bin edges, even when the display is rebinned. Drag a boundary or use the slider to select the nearest edges. Typed limits include every bin intersecting the half-open interval `[Low, High)`. With unit bins starting at zero, edges 1 and 6 select exactly five bins (ROOT bins 2 through 6).
+
 The right-hand **Gated result** plot shows the scaled background as a red dashed curve labeled **Subtracted background**. The dashed signal and background gate boundaries span the total projection on both linear and logarithmic Y scales.
 
 Click the total projection or **Gated result** plot and press `F9` to show or hide its crosshair. Each plot has its own setting in both **Browse** and **Pick range** modes.

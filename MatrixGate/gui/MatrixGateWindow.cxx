@@ -402,7 +402,13 @@ bool Window::Submit(bool calculate) {
       auto& edited = fImpl->editedBackground ? candidate.background.gates : candidate.gates;
       for(auto& gate : edited) if(gate.id == fImpl->editedId) {
         gate.name = e(kName)->GetText(); gate.enabled = b(kEnabled);
-        gate.low = Number(e(kLow), "Gate low"); gate.high = Number(e(kHigh), "Gate high");
+        if(fImpl->boundsEditor) {
+          gate.low = Number(e(kLow), "Gate low");
+          gate.high = Number(e(kHigh), "Gate high");
+          const bool relative = fImpl->editedBackground &&
+            candidate.background.selection == BackgroundTemplate::ManualRelative;
+          session->SnapGate(gate, relative ? session->Anchor() : 0.0, false);
+        }
       }
       candidate.combination = static_cast<Combination>(c(kCombination));
       auto& bg = candidate.background;

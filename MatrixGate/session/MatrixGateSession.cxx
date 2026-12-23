@@ -482,6 +482,7 @@ void Session::AddGate(bool background, double center, bool explicitCenter) {
 
   auto& gates = background ? fConfig.background.gates : fConfig.gates;
   gates.push_back({id, background ? "Background" : "Signal", low, high, true});
+  SnapGate(gates.back(), anchor, true);
   const auto visible = VisibleRange();
   ConstrainGates(fConfig, visible, visible);
   Changed();
@@ -520,12 +521,56 @@ void Session::DeleteSelected() {
   Render();
 }
 
+// ============== SnapGate ==============
+// Purpose: Snap pointer edits to source edges and expand typed ranges to full bins.
+// Inputs: Gate, physical offset and input mode. Outputs: Nonempty half-open bounds.
+void Session::SnapGate(Gate& gate, double anchor, bool nearest) const {
+  const auto edges = GateEdges();
+  const double low = gate.low + anchor;
+  const double high = gate.high + anchor;
+  if(!(edges.front() <= low && low < high && high <= edges.back())) return;
+  auto first = std::upper_bound(edges.begin(), edges.end(), low) - 1;
+  auto last = std::lower_bound(edges.begin(), edges.end(), high);
+  if(nearest) {
+    auto left = low - *first < *(first + 1) - low ? first : first + 1;
+    auto right = high - *(last - 1) < *last - high ? last - 1 : last;
+    if(left >= right) {
+      const auto middle = std::upper_bound(edges.begin(), edges.end(), low + (high - low) / 2);
+      left = middle - 1;
+      right = middle;
+    }
+    first = left;
+    last = right;
+  }
+  gate.low = *first - anchor;
+  gate.high = *last - anchor;
+}
+
+// ============== MarkerEdge ==============
+// Purpose: Show actual bin coverage even for imported or shared relative gates.
+// Inputs: Gate, physical offset and side. Outputs: Source-axis edge.
+double Session::MarkerEdge(const Gate& gate, double anchor, bool upper) const {
+  auto actual = gate;
+  SnapGate(actual, anchor, false);
+  return (upper ? actual.high : actual.low) + anchor;
+}
+
 // ============== SetBounds ==============
 // Purpose: Move selected boundaries without changing identity. Inputs: Coordinates/preview flag. Outputs: Accepted bounds.
 bool Session::SetBounds(double low, double high, bool preview) {
   auto* gate = SelectedGate();
   if(!gate || !std::isfinite(low) || !std::isfinite(high) || low >= high) return false;
   const auto limits = GateLimits(fSelectedBackground);
+  const bool relative = fSelectedBackground && fConfig.background.selection == BackgroundTemplate::ManualRelative;
+  const double anchor = relative ? (fDragging >= 0 ? fMarkers[fDragging].anchor : Anchor()) : 0.0;
+  Gate snapped{gate->id, {}, low, high};
+  SnapGate(snapped, anchor, true);
+  low = snapped.low;
+  high = snapped.high;
+  if(low == gate->low && high == gate->high) {
+    if(preview) Preview();
+    return true;
+  }
   if(low < limits.first || high > limits.second) {
     SetStatus("Gate bounds must stay inside the visible zoom range."); return false;
   }
@@ -880,7 +925,7 @@ void Session::DrawMarkers() {
       if(background && fConfig.background.selection == BackgroundTemplate::ManualRelative && fConfig.combination == Combination::Sum)
         for(const auto& signal : fConfig.gates)
           if(signal.enabled && (signal.low + signal.high) / 2.0 == anchor) { marker.anchorId = signal.id; break; }
-      const double x = (edge ? gate.high : gate.low) + anchor;
+      const double x = MarkerEdge(gate, anchor, edge);
       marker.line = std::make_unique<GateBoundary>(x);
       marker.line->SetUniqueID(kGateMarker);
       marker.line->SetBit(TObject::kMustCleanup);
@@ -908,7 +953,7 @@ void Session::Preview() {
         if(signal.id == marker.anchorId) marker.anchor = (signal.low + signal.high) / 2.0;
     }
     for(const auto& gate : gates) if(gate.id == marker.id) {
-      const double x = (marker.upper ? gate.high : gate.low) + marker.anchor;
+      const double x = MarkerEdge(gate, marker.anchor, marker.upper);
       marker.line->SetX1(x); marker.line->SetX2(x);
       marker.line->SetLineWidth(gate.id == fSelectedId && marker.background == fSelectedBackground ? 3 : 2);
     }
