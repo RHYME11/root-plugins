@@ -26,9 +26,9 @@ std::unique_ptr<TH1D> MakeSpectrum(const std::string& name, const std::string& t
 
 // ============== ComputeProjection ==============
 // Purpose: Validate gates and calculate total and gated spectra.
-// Inputs: Read-only rectangular matrix and configuration.
+// Inputs: Matrix, settings and optional validated snapshot from the same gate drag.
 // Outputs: Detached owned spectra or an atomic failure result.
-Result ComputeProjection(const TH2& matrix, const Config& config);
+Result ComputeProjection(const TH2& matrix, const Config& config, const Result* fixed = nullptr);
 
 } // namespace MatrixGate::Detail
 

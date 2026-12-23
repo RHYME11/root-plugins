@@ -15,7 +15,7 @@ void ValidateBackgroundConfig(const Config& config);
 // ============== ApplyBackground ==============
 // Purpose: Form templates, calculate normalization, and propagate conditional errors.
 // Inputs: Read-only matrix and its owned raw projections. Outputs: Background and net spectra.
-void ApplyBackground(const TH2& matrix, Result& result);
+void ApplyBackground(const TH2& matrix, Result& result, const Result* fixed);
 
 } // namespace MatrixGate::Detail
 

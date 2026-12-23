@@ -119,7 +119,7 @@ void AddGate(MatrixGate::Projection& projection, const MatrixGate::GateBins& gat
 // ============== ComputeUnchecked ==============
 // Purpose: Produce validated total and gated spectra from source-bin weights.
 // Inputs: Matrix and configuration. Outputs: Complete result or an exception.
-MatrixGate::Result ComputeUnchecked(const TH2& matrix, const MatrixGate::Config& config) {
+MatrixGate::Result ComputeUnchecked(const TH2& matrix, const Config& config, const Result* fixed) {
   using namespace MatrixGate;
   ValidateConfig(config);
   if(matrix.GetDimension() != 2 || matrix.InheritsFrom("TH2Poly"))
@@ -144,8 +144,15 @@ MatrixGate::Result ComputeUnchecked(const TH2& matrix, const MatrixGate::Config&
   output.config = config;
   output.sourceName = matrix.GetName();
   output.sourceTitle = matrix.GetTitle();
-  output.total = MakeSpectrum(prefix + "_total", "Total projection", gateAxis, gateEdges,
-    matrix.GetZaxis()->GetTitle());
+  // During a drag only gate bounds change. Reuse the validated full projection.
+  if(fixed) {
+    TDirectory::TContext directory(nullptr);
+    output.total = std::make_unique<TH1D>(*fixed->total);
+    output.total->SetDirectory(nullptr);
+  } else {
+    output.total = MakeSpectrum(prefix + "_total", "Total projection", gateAxis, gateEdges,
+      matrix.GetZaxis()->GetTitle());
+  }
   for(const auto& gate : config.gates) {
     if(!gate.enabled)
       continue;
@@ -170,6 +177,9 @@ MatrixGate::Result ComputeUnchecked(const TH2& matrix, const MatrixGate::Config&
   std::vector<std::vector<double>> rawVariance(output.projections.size(),
     std::vector<double>(resultBins + 2, 0.0));
   for(int gateBin = firstGate; gateBin <= lastGate; ++gateBin) {
+    if(fixed && std::none_of(output.projections.begin(), output.projections.end(),
+         [gateBin](const auto& projection) { return projection.weights[gateBin] != 0.0; }))
+      continue;
     double total = 0.0;
     for(int resultBin = firstResult; resultBin <= lastResult; ++resultBin) {
       const int bin = gateX ? matrix.GetBin(gateBin, resultBin) : matrix.GetBin(resultBin, gateBin);
@@ -194,17 +204,19 @@ MatrixGate::Result ComputeUnchecked(const TH2& matrix, const MatrixGate::Config&
     }
     if(!std::isfinite(total) || !std::isfinite(totalVariance[gateBin]))
       throw std::overflow_error("Total projection contents or variances overflowed.");
-    output.total->SetBinContent(gateBin, total);
-    output.total->SetBinError(gateBin, std::sqrt(totalVariance[gateBin]));
+    if(!fixed) {
+      output.total->SetBinContent(gateBin, total);
+      output.total->SetBinError(gateBin, std::sqrt(totalVariance[gateBin]));
+    }
   }
-  output.total->ResetStats();
+  if(!fixed) output.total->ResetStats();
   for(std::size_t item = 0; item < output.projections.size(); ++item) {
     auto& raw = *output.projections[item].raw;
     for(int bin = firstResult; bin <= lastResult; ++bin)
       raw.SetBinError(bin, std::sqrt(rawVariance[item][bin]));
     raw.ResetStats();
   }
-  ApplyBackground(matrix, output);
+  ApplyBackground(matrix, output, fixed);
   output.success = true;
   output.message = output.projections.empty() ? "Total projection ready; no enabled signal gates." :
     "Total, raw gated, subtracted-background, and net spectra ready.";
@@ -214,9 +226,9 @@ MatrixGate::Result ComputeUnchecked(const TH2& matrix, const MatrixGate::Config&
 // ============== ComputeProjection ==============
 // Purpose: Return an atomic failure without exposing partial spectra.
 // Inputs: Matrix and configuration. Outputs: Complete result or diagnostic.
-Result ComputeProjection(const TH2& matrix, const Config& config) {
+Result ComputeProjection(const TH2& matrix, const Config& config, const Result* fixed) {
   try {
-    return ComputeUnchecked(matrix, config);
+    return ComputeUnchecked(matrix, config, fixed);
   } catch(const std::exception& error) {
     Result result;
     result.config = config;

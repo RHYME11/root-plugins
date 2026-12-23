@@ -12,6 +12,7 @@
 
 #include <Fit/Fitter.h>
 #include <Math/Functor.h>
+#include <TDirectory.h>
 #include <TH2.h>
 #include <TSpectrum.h>
 
@@ -429,7 +430,7 @@ void ValidateBackgroundConfig(const Config& config) {
 // ============== ApplyBackground ==============
 // Purpose: Calculate central values and conditional covariance for both subtraction models.
 // Inputs: Matrix and owned projections. Outputs: Templates, subtraction, net spectra, and metadata.
-void ApplyBackground(const TH2& matrix, Result& result) {
+void ApplyBackground(const TH2& matrix, Result& result, const Result* fixed) {
   const auto& config = result.config;
   const auto& settings = config.background;
   const bool enabled = settings.model == SubtractionModel::RadWareStandard ||
@@ -437,9 +438,15 @@ void ApplyBackground(const TH2& matrix, Result& result) {
   const bool radware = settings.model == SubtractionModel::RadWareStandard;
   const bool gateX = config.gateAxis == Axis::X;
   const int gateBins = result.total->GetNbinsX();
-  if(radware) ValidateSymmetric(matrix, settings);
+  if(radware && !fixed) ValidateSymmetric(matrix, settings);
   if(enabled && (radware || settings.fractionMethod == FractionMethod::TSpectrum)) {
-    result.estimatedBackground = EstimateProjectionBackground(*result.total, settings);
+    if(fixed && fixed->estimatedBackground) {
+      TDirectory::TContext directory(nullptr);
+      result.estimatedBackground = std::make_unique<TH1D>(*fixed->estimatedBackground);
+      result.estimatedBackground->SetDirectory(nullptr);
+    } else {
+      result.estimatedBackground = EstimateProjectionBackground(*result.total, settings);
+    }
     result.backgroundSource = settings.projectionBackground.empty() ? "TSpectrum (fixed estimate)" : "Imported counts (fixed estimate)";
   }
   const double totalCounts = radware ? Finite(result.total->Integral(1, gateBins), "RadWare total counts") : 0.0;
@@ -576,8 +583,14 @@ void ApplyBackground(const TH2& matrix, Result& result) {
         }
       }
     }
-    if(enabled && !radware)
+    std::vector<int> activeBins;
+    if(enabled && !radware) {
       projection.backgroundTemplate = EmptyLike(*projection.raw, "_template", "Unscaled background template sum");
+      // Keep the original summation order and skip zero weights once per projection.
+      for(int i = 0; i <= gateBins + 1; ++i)
+        if(projection.weights[i] != 0 || correctionWeights[i] != 0 || templateWeights[i] != 0)
+          activeBins.push_back(i);
+    }
     for(int bin = firstResult; bin <= lastResult; ++bin) {
       double correction = 0.0;
       double correctionVariance = 0.0;
@@ -589,11 +602,10 @@ void ApplyBackground(const TH2& matrix, Result& result) {
         double shape = 0.0;
         double shapeVariance = 0.0;
         netVariance = 0.0;
-        for(int gateBin = 0; gateBin <= gateBins + 1; ++gateBin) {
+        for(int gateBin : activeBins) {
           const double signal = projection.weights[gateBin];
           const double subtract = correctionWeights[gateBin];
           const double templateWeight = templateWeights[gateBin];
-          if(signal == 0.0 && subtract == 0.0 && templateWeight == 0.0) continue;
           const int cell = gateX ? matrix.GetBin(gateBin, bin) : matrix.GetBin(bin, gateBin);
           const double value = matrix.GetBinContent(cell);
           const double variance = std::pow(matrix.GetBinError(cell), 2);
