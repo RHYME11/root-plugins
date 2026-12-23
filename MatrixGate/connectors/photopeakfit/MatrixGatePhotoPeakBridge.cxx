@@ -28,9 +28,11 @@ using RootPluginDetail::CanvasAlive;
 // Purpose: Own a detached histogram with no fit artifacts. Inputs: Spectrum/name. Outputs: Snapshot copy.
 std::unique_ptr<TH1D> CloneSnapshot(const TH1D& source, const std::string& name) {
   TDirectory::TContext context(nullptr);
-  auto snapshot = std::unique_ptr<TH1D>(static_cast<TH1D*>(source.Clone(RootPluginDetail::Identifier(name).c_str())));
-  snapshot->SetDirectory(nullptr); snapshot->SetStats(false); snapshot->ResetBit(TObject::kCanDelete);
-  snapshot->GetListOfFunctions()->Delete();
+  auto snapshot = std::make_unique<TH1D>(source);
+  snapshot->SetDirectory(nullptr);
+  snapshot->SetName(RootPluginDetail::Identifier(name).c_str());
+  snapshot->SetStats(false);
+  snapshot->ResetBit(TObject::kCanDelete);
   return snapshot;
 }
 
